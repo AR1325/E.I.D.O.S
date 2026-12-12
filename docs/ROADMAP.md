@@ -12,7 +12,7 @@ Las fases se validan con pruebas reales en el Galaxy A55. Una pantalla o una cla
 - [ ] Revisar documentos con el usuario.
 
 ## Fase 1: Android mínimo
-- [ ] Kotlin + Jetpack Compose.
+- [x] Scaffold inicial Kotlin + Jetpack Compose añadido en `feature/android-foundation` (compilación pendiente).
 - [ ] Build reproducible.
 - [ ] Navegación y diseño base.
 - [ ] Room y primera migración.
