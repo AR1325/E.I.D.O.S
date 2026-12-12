@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.ar1325.eidos.data.LearningProposalRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -125,6 +126,38 @@ class MemoryMigrationTest {
             assertEquals(
                 ProposalStatuses.ACCEPTED,
                 database.learningProposalDao().findById(proposal.id)?.status
+            )
+
+            val proposalRepository = LearningProposalRepository(
+                proposalDao = database.learningProposalDao(),
+                memoryDao = database.memoryDao()
+            )
+            val repositoryProposalId = proposalRepository.propose(
+                proposalType = LearningProposalTypes.COGNITIVE_PATTERN,
+                proposedValue = "Prefiere validar los cambios antes de integrarlos",
+                rationale = "Se repite en decisiones de desarrollo",
+                evidenceSummary = "Recuerdo 7 y sus revisiones",
+                targetMemoryId = 7L,
+                confidence = 0.91
+            )
+            val pending = proposalRepository.observe(ProposalStatuses.PENDING).first()
+            assertTrue(pending.any { it.id == repositoryProposalId })
+            assertTrue(
+                proposalRepository.review(
+                    id = repositoryProposalId,
+                    decision = ProposalStatuses.CORRECTED,
+                    note = "El patrón solo aplica a cambios de infraestructura"
+                )
+            )
+            assertEquals(
+                ProposalStatuses.CORRECTED,
+                database.learningProposalDao().findById(repositoryProposalId)?.status
+            )
+            assertTrue(
+                !proposalRepository.review(
+                    id = repositoryProposalId,
+                    decision = ProposalStatuses.ACCEPTED
+                )
             )
         } finally {
             database.close()
