@@ -15,9 +15,9 @@ Validar si los modelos GGUF candidatos pueden ejecutarse de forma estable y úti
 - Longitud de prompt y longitud de salida.
 
 ## Candidatos
-1. Qwen2.5-3B-Instruct Q4_K_M como referencia.
-2. Modelos instruct de 2B–2.5B, si hay distribución GGUF fiable.
-3. Modelo de 1.5B–2B para comparar consumo y calidad.
+1. Qwen2.5-3B-Instruct Q4_K_M como referencia de calidad cercana al objetivo, con 3.09B parámetros totales. Su licencia Qwen Research es no comercial, para investigación y evaluación.
+2. Modelos instruct de 2B–2.7B con licencia compatible, si hay distribución GGUF fiable.
+3. Qwen2.5-1.5B-Instruct Q4_K_M como baseline de menor tamaño y licencia Apache 2.0.
 
 No asumir que un modelo anunciado como 2.5B es superior a otro de 3B. La evaluación se basa en tareas y mediciones.
 
@@ -60,3 +60,4 @@ Los umbrales numéricos se definirán tras obtener una línea base real del disp
 ## Resultado
 Guardar cada ejecución como informe versionado con modelo, runtime, configuración, fecha, métricas y observaciones. No guardar prompts personales en informes compartidos.
 \nLa licencia del modelo debe registrarse junto a la versión y el hash. No incluir pesos en el repositorio. La licencia del motor llama.cpp no concede derechos sobre los pesos del modelo.\n
+La licencia del modelo debe registrarse junto a la versión y el hash. No incluir pesos en el repositorio. La licencia del motor llama.cpp no concede derechos sobre los pesos del modelo.
