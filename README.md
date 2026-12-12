@@ -33,6 +33,10 @@ Captura → ingesta → memoria → relaciones → cognición → recuperación 
 
 SQLite/Room será la fuente de verdad inicial; FTS5 cubrirá búsqueda textual. El grafo se representará mediante tablas relacionales tipadas. Los archivos originales vivirán en almacenamiento privado, fuera de grandes BLOBs de la base de datos.
 
+## Aplicación Android
+- [Guía de desarrollo y ejecución](README-ANDROID.md)
+- [Estado de implementación](docs/IMPLEMENTATION_STATUS.md)
+
 ## Documentación
 - [Visión](docs/VISION.md)
 - [Arquitectura](docs/ARCHITECTURE.md)
