@@ -115,7 +115,7 @@ abstract class EidosDatabase : RoomDatabase() {
                                 "sourceId, epistemicStatus, interpretationConfidence, createdAt, updatedAt, " +
                                 "recordedAt, validFrom, validTo, currentRevisionId, deletedAt, sensitive" +
                                 ") VALUES (?, ?, 'default', 'note', ?, ?, ?, NULL, 'asserted', NULL, ?, ?, ?, ?, NULL, ?, NULL, 0)",
-                            arrayOf(
+                            arrayOf<Any?>(
                                 memoryId, uuid, title, content, normalized,
                                 createdAt, updatedAt, updatedAt, createdAt, revisionId
                             )
@@ -125,7 +125,7 @@ abstract class EidosDatabase : RoomDatabase() {
                                 "revisionId, memoryId, revisionNumber, title, content, author, reason, " +
                                 "recordedAt, validFrom, validTo, epistemicStatus, interpretationConfidence" +
                                 ") VALUES (?, ?, 1, ?, ?, 'user', 'Migración inicial', ?, ?, NULL, 'asserted', NULL)",
-                            arrayOf(revisionId, memoryId, title, content, updatedAt, createdAt)
+                            arrayOf<Any?>(revisionId, memoryId, title, content, updatedAt, createdAt)
                         )
                     }
                 }
