@@ -1,0 +1,32 @@
+# Gradle
+.gradle/
+**/build/
+!gradle/wrapper/gradle-wrapper.jar
+!**/src/**/build/
+
+# Android Studio
+.idea/
+*.iml
+local.properties
+.externalNativeBuild/
+.cxx/
+
+# Signing and secrets
+*.jks
+*.keystore
+keystore.properties
+secrets.properties
+.env
+.env.*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local model artifacts: never commit model weights
+*.gguf
+*.onnx
+*.tflite
+*.safetensors
+models/
+artifacts/
