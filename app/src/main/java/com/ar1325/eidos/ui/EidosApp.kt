@@ -1,5 +1,7 @@
 package com.ar1325.eidos.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -38,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ar1325.eidos.data.MemoryKnowledgeRepository
 import com.ar1325.eidos.data.MemoryRepository
+import com.ar1325.eidos.data.SourceRepository
 import com.ar1325.eidos.data.local.EpistemicStatuses
 import com.ar1325.eidos.data.local.MemoryEntity
 import com.ar1325.eidos.data.local.MemoryRelationshipEntity
@@ -51,7 +54,8 @@ import java.util.Date
 @Composable
 fun EidosApp(
     repository: MemoryRepository,
-    knowledgeRepository: MemoryKnowledgeRepository
+    knowledgeRepository: MemoryKnowledgeRepository,
+    sourceRepository: SourceRepository
 ) {
     var query by remember { mutableStateOf("") }
     var editorVisible by remember { mutableStateOf(false) }
@@ -76,7 +80,36 @@ fun EidosApp(
     val memories by memoriesFlow.collectAsState(initial = emptyList())
     val allMemoriesFlow = remember { repository.observeMemories("") }
     val allMemories by allMemoriesFlow.collectAsState(initial = emptyList())
+    val sourcesFlow = remember { sourceRepository.observeSources() }
+    val sources by sourcesFlow.collectAsState(initial = emptyList())
+    var sourceLibraryVisible by remember { mutableStateOf(false) }
+    var sourceImporting by remember { mutableStateOf(false) }
+    var sourceStatusMessage by remember { mutableStateOf<String?>(null) }
+    var sourceErrorMessage by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val documentPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                sourceImporting = true
+                sourceStatusMessage = null
+                sourceErrorMessage = null
+                try {
+                    val result = sourceRepository.importDocument(uri.toString())
+                    sourceStatusMessage = if (result.duplicate) {
+                        "Este documento ya existe. No se creó una copia duplicada."
+                    } else {
+                        "Documento guardado. " + result.chunkCount + " fragmentos creados."
+                    }
+                } catch (error: Exception) {
+                    sourceErrorMessage = error.message ?: "No se pudo importar el documento."
+                } finally {
+                    sourceImporting = false
+                }
+            }
+        }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -114,6 +147,9 @@ fun EidosApp(
                         color = MaterialTheme.colorScheme.secondary,
                         letterSpacing = MaterialTheme.typography.labelSmall.letterSpacing * 1.4f
                     )
+                }
+                TextButton(onClick = { sourceLibraryVisible = true }) {
+                    Text("FUENTES · " + sources.size)
                 }
                 Surface(
                     shape = RoundedCornerShape(50),
@@ -188,6 +224,27 @@ fun EidosApp(
                 }
             }
         }
+    }
+
+    if (sourceLibraryVisible) {
+        SourceLibraryDialog(
+            sources = sources,
+            importing = sourceImporting,
+            statusMessage = sourceStatusMessage,
+            errorMessage = sourceErrorMessage,
+            onImport = {
+                documentPicker.launch(
+                    arrayOf(
+                        "text/*",
+                        "application/json",
+                        "application/xml",
+                        "application/yaml",
+                        "application/x-yaml"
+                    )
+                )
+            },
+            onDismiss = { sourceLibraryVisible = false }
+        )
     }
 
     if (editorVisible) {
