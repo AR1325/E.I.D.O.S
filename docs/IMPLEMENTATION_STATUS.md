@@ -25,14 +25,17 @@
 
 Las versiones se fijaron consultando las tablas oficiales de compatibilidad y versiones disponibles al crear esta iteración. Deben sincronizarse y compilarse en Android Studio antes de considerarse validadas.
 
+### Verificación añadida
+- Pruebas unitarias del repositorio para creación y actualización de recuerdos.
+- GitHub Actions para ejecutar `:app:testDebugUnitTest` y `:app:assembleDebug` en cada PR hacia `main` y pushes a ramas `feature/**`.
+
 ### Pendiente antes de cerrar esta iteración
 1. Generar y añadir Gradle Wrapper completo (scripts y JAR).
-2. Ejecutar sincronización Gradle y corregir incompatibilidades detectadas.
-3. Ejecutar `test` y `assembleDebug`.
-4. Instalar en Galaxy A55.
-5. Probar captura, edición, búsqueda, borrado y persistencia tras forzar cierre.
-6. Añadir pruebas Room y migración inicial.
-7. Revisar accesibilidad, teclado, insets y estados vacíos.
+2. Confirmar que la CI termina correctamente y corregir incompatibilidades detectadas.
+3. Instalar en Galaxy A55.
+4. Probar captura, edición, búsqueda, borrado y persistencia tras forzar cierre.
+5. Añadir pruebas de Room y migración inicial.
+6. Revisar accesibilidad, teclado, insets y estados vacíos.
 
 ### Limitaciones conocidas
 - No hay inferencia, embeddings ni OCR.
