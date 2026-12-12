@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MemoryRepositoryTest {
@@ -28,6 +29,21 @@ class MemoryRepositoryTest {
         assertEquals("Texto de prueba", saved.content)
         assertEquals(saved.updatedAt, saved.createdAt)
         assertNotEquals(0L, saved.id)
+    }
+
+    @Test
+    fun saveUsesFallbackTitleWhenTitleIsBlank() = runBlocking {
+        val dao = FakeMemoryDao()
+        val repository = MemoryRepository(dao)
+
+        repository.save(
+            id = null,
+            title = "   ",
+            content = "Una observación",
+            createdAt = null
+        )
+
+        assertEquals("Sin título", dao.memories.value.single().title)
     }
 
     @Test
@@ -57,12 +73,44 @@ class MemoryRepositoryTest {
         assertNotEquals(100L, saved.updatedAt)
     }
 
+    @Test
+    fun observeMemoriesPassesTrimmedQueryToDao() {
+        val dao = FakeMemoryDao()
+        val repository = MemoryRepository(dao)
+
+        repository.observeMemories("  contexto personal  ")
+
+        assertEquals("contexto personal", dao.lastObservedQuery)
+    }
+
+    @Test
+    fun deleteRemovesTheSelectedMemory() = runBlocking {
+        val dao = FakeMemoryDao()
+        val repository = MemoryRepository(dao)
+        val memory = MemoryEntity(
+            id = 4,
+            title = "Para eliminar",
+            content = "Contenido",
+            createdAt = 100L,
+            updatedAt = 100L
+        )
+        dao.insert(memory)
+
+        repository.delete(memory)
+
+        assertTrue(dao.memories.value.isEmpty())
+    }
+
     private class FakeMemoryDao : MemoryDao {
         val memories = MutableStateFlow<List<MemoryEntity>>(emptyList())
+        var lastObservedQuery: String? = null
+            private set
         private var nextId = 1L
 
-        override fun observeMemories(query: String): Flow<List<MemoryEntity>> =
-            memories.asStateFlow()
+        override fun observeMemories(query: String): Flow<List<MemoryEntity>> {
+            lastObservedQuery = query
+            return memories.asStateFlow()
+        }
 
         override suspend fun insert(memory: MemoryEntity): Long {
             val id = if (memory.id == 0L) nextId++ else memory.id

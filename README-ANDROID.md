@@ -39,7 +39,7 @@ En Windows usa `gradlew.bat` con los mismos argumentos.
 - Este scaffold aún debe compilarse y probarse en un entorno Android real.
 
 ## Verificación
-La CI ejecuta pruebas unitarias del repositorio y genera un APK debug en cada PR hacia `main` y en pushes a ramas `feature/**`. El workflow utiliza el Gradle Wrapper y, cuando termina correctamente, publica `eidos-debug-apk` durante 14 días. Esto no sustituye las pruebas en el Galaxy A55.
+La CI ejecuta pruebas unitarias del repositorio y genera un APK debug en cada PR hacia `main` y en pushes a `main`. El workflow utiliza el Gradle Wrapper y, cuando termina correctamente, publica `eidos-debug-apk` durante 14 días. Esto no sustituye las pruebas en el Galaxy A55.
 
 Antes de declarar la fase completa:
 1. Sincronizar Gradle.

@@ -28,7 +28,7 @@ Las versiones se fijaron consultando las tablas oficiales de compatibilidad y ve
 ### Verificación añadida
 - Pruebas unitarias del repositorio para creación y actualización de recuerdos.
 - Gradle Wrapper oficial 9.6.0 (scripts Unix/Windows y JAR).
-- GitHub Actions para ejecutar pruebas y `assembleDebug` mediante `./gradlew` en cada PR hacia `main` y pushes a ramas `feature/**`; publica el APK debug como artefacto.
+- GitHub Actions para ejecutar pruebas y `assembleDebug` mediante `./gradlew` en cada PR hacia `main` y pushes a `main`; publica el APK debug como artefacto.
 
 ### Pendiente antes de cerrar esta iteración
 1. Confirmar que la CI del commit actual termina correctamente y que publica el APK debug.
