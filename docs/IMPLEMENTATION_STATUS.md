@@ -3,33 +3,38 @@
 ## Android Foundation + Cognitive Memory Core
 
 **Rama:** `feature/android-foundation`  
-**Versión de app:** `0.2.0-alpha02`  
-**Estado:** modelo de memoria v2, historial consultable y API de relaciones/evidencias implementados en código; CI del commit actual en curso. La migración aún requiere prueba instrumentada y el dispositivo real falta.
+**Versión preparada:** `0.3.0-alpha03`  
+**Estado:** memoria v2, historial y relaciones tipadas implementados. El siguiente commit incluye selector de estado epistémico y corrección del entorno del emulador. Aún debe superar CI completa y prueba en Galaxy A55.
 
 ### Implementado
 - Kotlin, Jetpack Compose y Material 3.
 - Room/SQLite como persistencia local.
 - Gradle Wrapper oficial 9.6.0, scripts Unix/Windows y JAR.
-- Workflow CI con pruebas, build debug y subida del APK durante 14 días.
+- Workflow CI con pruebas unitarias, APK debug y prueba instrumentada de migración.
 - Memorias con UUID estable y clave interna compatible con registros existentes.
-- Tipos de memoria: note, idea, experience, decision, observation, knowledge, project_context y preference.
-- Estados epistémicos: asserted, observed, inferred, verified, hypothesis, disputed y retracted.
+- Tipos: note, idea, experience, decision, observation, knowledge, project_context y preference.
+- Estados: asserted, observed, inferred, verified, hypothesis, disputed y retracted.
+- Selector de tipo y estado epistémico en el editor.
 - Temporalidad registrada: recordedAt, validFrom y validTo.
 - Procedencia mediante workspace y source.
 - Confianza de interpretación separada del estado epistémico.
 - Revisiones numeradas que conservan snapshots en cada creación y edición.
-- Relaciones tipadas con estados de aprobación.
-- Evidencia vinculada a memorias y fuentes.
+- Diálogo de historial con versiones, fecha y motivo.
+- Relaciones tipadas, consultables y gestionables desde la interfaz.
+- Conexiones creadas por el usuario quedan confirmadas; propuestas del sistema requieren revisión.
+- Evidencia vinculada a memorias y fuentes, con validación de referencias.
 - Borrado físico con cascada de revisiones, relaciones y evidencias.
-- Selector de tipo en el editor.
-- Diálogo de historial para consultar versiones previas con fecha y motivo.
-- Diálogo de conexiones para consultar enlaces, crear relaciones confirmadas por el usuario y revisar propuestas pendientes.
-- API de relaciones/evidencias: relaciones creadas por el usuario quedan confirmadas; propuestas del sistema quedan pendientes hasta revisión.
-- Validación de existencia de memoria y fuente antes de guardar evidencia.
-- Pruebas unitarias de creación, normalización, tipos, historial, búsqueda y borrado.
+- Pruebas unitarias para persistencia, revisiones, relaciones y evidencia.
 
 ### Migración
-La migración Room 1→2 reconstruye la tabla de recuerdos conservando los registros previos, genera UUIDs y crea una revisión inicial por recuerdo. La base nueva crea el workspace personal por defecto.
+La migración Room 1→2 conserva registros anteriores, genera UUIDs y crea una revisión inicial por recuerdo. La prueba instrumentada existe, pero la primera ejecución no llegó a correrla: el emulador murió al arrancar porque el runner usó `-accel off` sin la variable de autorización que exige la versión actual del emulador. El workflow incorpora esa variable para el próximo intento.
+
+### Validación
+- El commit `35dd462` superó pruebas unitarias y ensamblado del APK.
+- El commit `dfd0c761` también superó compilación, pruebas unitarias y ensamblado.
+- La prueba instrumentada de migración no se ejecutó en `dfd0c761` porque el emulador no pudo arrancar; no se cuenta como aprobada ni como fallo de la migración.
+- El próximo commit reintenta la prueba con la variable de entorno requerida por TCG.
+- Prueba en Galaxy A55 todavía pendiente.
 
 ### Toolchain
 - Android Gradle Plugin 9.4.0.
@@ -39,14 +44,17 @@ La migración Room 1→2 reconstruye la tabla de recuerdos conservando los regis
 - Room 2.8.5.
 - JDK 17 / compileSdk 37.2 / minSdk 26.
 
-### Pendiente de validación
-1. Confirmar CI verde para el commit que añade Room v2 y la migración.
-3. Instalar en Galaxy A55 y probar captura, edición, historial, búsqueda, borrado y persistencia tras reinicio.
-4. Añadir UI para consultar evidencias y creación de evidencia desde fuentes.
-5. Incorporar FTS5, fragmentación, exportación/restauración y propuesta de aprendizaje.
+### Pendiente
+1. Obtener CI verde incluyendo migración instrumentada.
+2. Instalar en Galaxy A55 y validar captura, edición, búsqueda, historial, conexiones, borrado y persistencia.
+3. Crear UI para fuentes y evidencias.
+4. Incorporar FTS5 y fragmentación.
+5. Implementar exportación/restauración y borrado verificable.
+6. Añadir LearningProposal y feedback persistente.
+7. Incorporar cifrado de información sensible antes de permitir almacenarla.
 
 ### Todavía no implementado
-- OCR, importación general de archivos y procesamiento de conversaciones.
+- OCR e importación general de archivos/conversaciones.
 - Embeddings y recuperación semántica.
 - Motor LLM local.
 - LearningProposal y feedback persistente.

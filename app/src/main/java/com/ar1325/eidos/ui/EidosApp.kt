@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ar1325.eidos.data.MemoryKnowledgeRepository
 import com.ar1325.eidos.data.MemoryRepository
+import com.ar1325.eidos.data.local.EpistemicStatuses
 import com.ar1325.eidos.data.local.MemoryEntity
 import com.ar1325.eidos.data.local.MemoryRelationshipEntity
 import com.ar1325.eidos.data.local.MemoryRevisionEntity
@@ -204,14 +205,15 @@ fun EidosApp(
                 connectionsVisible = true
             },
             onDismiss = { editorVisible = false },
-            onSave = { title, content, memoryType ->
+            onSave = { title, content, memoryType, epistemicStatus ->
                 scope.launch {
                     repository.save(
                         id = editingMemory?.id,
                         title = title,
                         content = content,
                         createdAt = editingMemory?.createdAt,
-                        memoryType = memoryType
+                        memoryType = memoryType,
+                        epistemicStatus = epistemicStatus
                     )
                     editorVisible = false
                 }
@@ -316,12 +318,25 @@ private fun MemoryCard(
                     DateFormat.MEDIUM,
                     DateFormat.SHORT
                 ).format(Date(memory.updatedAt)) +
-                    "  ·  " + memory.memoryType.replace('_', ' ').uppercase(),
+                    "  ·  " + memory.memoryType.replace('_', ' ').uppercase() +
+                        "  ·  " + epistemicStatusLabel(memory.epistemicStatus),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.secondary
             )
         }
     }
+}
+
+@Composable
+private fun epistemicStatusLabel(status: String): String = when (status) {
+    EpistemicStatuses.ASSERTED -> "DECLARADO"
+    EpistemicStatuses.OBSERVED -> "OBSERVADO"
+    EpistemicStatuses.INFERRED -> "INFERIDO"
+    EpistemicStatuses.VERIFIED -> "VERIFICADO"
+    EpistemicStatuses.HYPOTHESIS -> "HIPÓTESIS"
+    EpistemicStatuses.DISPUTED -> "DISPUTADO"
+    EpistemicStatuses.RETRACTED -> "RETIRADO"
+    else -> status.uppercase()
 }
 
 @Composable
@@ -426,7 +441,7 @@ private fun MemoryEditorDialog(
     onShowHistory: () -> Unit,
     onShowConnections: () -> Unit,
     onDismiss: () -> Unit,
-    onSave: (String, String, String) -> Unit,
+    onSave: (String, String, String, String) -> Unit,
     onDelete: (() -> Unit)?
 ) {
     var title by remember(memory?.id) { mutableStateOf(memory?.title.orEmpty()) }
@@ -434,7 +449,11 @@ private fun MemoryEditorDialog(
     var selectedType by remember(memory?.id) {
         mutableStateOf(memory?.memoryType ?: MemoryTypes.NOTE)
     }
+    var selectedStatus by remember(memory?.id) {
+        mutableStateOf(memory?.epistemicStatus ?: EpistemicStatuses.ASSERTED)
+    }
     var typeMenuExpanded by remember { mutableStateOf(false) }
+    var statusMenuExpanded by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -486,6 +505,31 @@ private fun MemoryEditorDialog(
                         )
                     }
                 }
+                TextButton(onClick = { statusMenuExpanded = true }) {
+                    Text("Estado · " + epistemicStatusLabel(selectedStatus))
+                }
+                DropdownMenu(
+                    expanded = statusMenuExpanded,
+                    onDismissRequest = { statusMenuExpanded = false }
+                ) {
+                    listOf(
+                        EpistemicStatuses.ASSERTED,
+                        EpistemicStatuses.OBSERVED,
+                        EpistemicStatuses.INFERRED,
+                        EpistemicStatuses.VERIFIED,
+                        EpistemicStatuses.HYPOTHESIS,
+                        EpistemicStatuses.DISPUTED,
+                        EpistemicStatuses.RETRACTED
+                    ).forEach { status ->
+                        DropdownMenuItem(
+                            text = { Text(epistemicStatusLabel(status)) },
+                            onClick = {
+                                selectedStatus = status
+                                statusMenuExpanded = false
+                            }
+                        )
+                    }
+                }
                 OutlinedTextField(
                     value = content,
                     onValueChange = { content = it },
@@ -498,7 +542,7 @@ private fun MemoryEditorDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(title, content, selectedType) },
+                onClick = { onSave(title, content, selectedType, selectedStatus) },
                 enabled = title.isNotBlank() || content.isNotBlank()
             ) {
                 Text("Guardar")

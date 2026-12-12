@@ -45,11 +45,16 @@ jobs:
 
       - name: Run Android migration tests
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # Emulator 37.3+ requires this opt-in when the runner disables KVM
+          # and launches with -accel off (TCG software CPU emulation).
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 36
           arch: x86_64
           profile: pixel_2
           disable-animations: true
+          emulator-boot-timeout: 600
           script: ./gradlew --no-daemon :app:connectedDebugAndroidTest
 
       - name: Upload debug APK
