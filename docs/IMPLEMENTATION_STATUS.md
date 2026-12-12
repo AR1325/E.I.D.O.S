@@ -3,8 +3,8 @@
 ## Android Foundation + Cognitive Memory Core
 
 **Rama:** `feature/android-foundation`  
-**Versión preparada:** `0.3.0-alpha03`  
-**Estado:** memoria v2, historial y relaciones tipadas implementados. El siguiente commit incluye selector de estado epistémico y corrección del entorno del emulador. Aún debe superar CI completa y prueba en Galaxy A55.
+**Versión preparada:** `0.3.0-alpha04`  
+**Estado:** memoria v2, historial, relaciones tipadas y cierre transaccional de intervalos de validez implementados. La CI completa con prueba instrumentada y la validación en Galaxy A55 siguen pendientes.
 
 ### Implementado
 - Kotlin, Jetpack Compose y Material 3.
@@ -16,6 +16,8 @@
 - Estados: asserted, observed, inferred, verified, hypothesis, disputed y retracted.
 - Selector de tipo y estado epistémico en el editor.
 - Temporalidad registrada: recordedAt, validFrom y validTo.
+- Al editar, el intervalo de la revisión anterior se cierra y la nueva versión comienza su validez en la misma transacción.
+- Guardados sin cambios no crean revisiones duplicadas.
 - Procedencia mediante workspace y source.
 - Confianza de interpretación separada del estado epistémico.
 - Revisiones numeradas que conservan snapshots en cada creación y edición.
@@ -24,16 +26,15 @@
 - Conexiones creadas por el usuario quedan confirmadas; propuestas del sistema requieren revisión.
 - Evidencia vinculada a memorias y fuentes, con validación de referencias.
 - Borrado físico con cascada de revisiones, relaciones y evidencias.
-- Pruebas unitarias para persistencia, revisiones, relaciones y evidencia.
+- Pruebas unitarias para persistencia, intervalos temporales, revisiones, relaciones y evidencia.
 
 ### Migración
 La migración Room 1→2 conserva registros anteriores, genera UUIDs y crea una revisión inicial por recuerdo. La prueba instrumentada existe, pero la primera ejecución no llegó a correrla: el emulador murió al arrancar porque el runner usó `-accel off` sin la variable de autorización que exige la versión actual del emulador. El workflow incorpora esa variable para el próximo intento.
 
 ### Validación
-- El commit `35dd462` superó pruebas unitarias y ensamblado del APK.
-- El commit `dfd0c761` también superó compilación, pruebas unitarias y ensamblado.
-- La prueba instrumentada de migración no se ejecutó en `dfd0c761` porque el emulador no pudo arrancar; no se cuenta como aprobada ni como fallo de la migración.
-- El próximo commit reintenta la prueba con la variable de entorno requerida por TCG.
+- Los commits `35dd462` y `dfd0c761` superaron compilación, pruebas unitarias y ensamblado del APK.
+- La prueba instrumentada de migración no se cuenta como aprobada hasta que el runner la ejecute y concluya con éxito.
+- La nueva lógica temporal requiere una ejecución de CI posterior a estos cambios.
 - Prueba en Galaxy A55 todavía pendiente.
 
 ### Toolchain
@@ -45,7 +46,7 @@ La migración Room 1→2 conserva registros anteriores, genera UUIDs y crea una 
 - JDK 17 / compileSdk 37.2 / minSdk 26.
 
 ### Pendiente
-1. Obtener CI verde incluyendo migración instrumentada.
+1. Obtener CI verde incluyendo migración instrumentada y nuevas pruebas temporales.
 2. Instalar en Galaxy A55 y validar captura, edición, búsqueda, historial, conexiones, borrado y persistencia.
 3. Crear UI para fuentes y evidencias.
 4. Incorporar FTS5 y fragmentación.
@@ -59,6 +60,6 @@ La migración Room 1→2 conserva registros anteriores, genera UUIDs y crea una 
 - Motor LLM local.
 - LearningProposal y feedback persistente.
 - Cifrado de campos sensibles.
-- Temporalidad bitemporal completa con cierre automático de intervalos históricos.
+- Temporalidad bitemporal completa con cierre automático de intervalos históricos y tiempo válido editable por el usuario.
 
 No declarar la fase completa hasta superar CI, pruebas de migración y prueba en dispositivo.
