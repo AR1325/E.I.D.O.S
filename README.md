@@ -33,6 +33,13 @@ Captura → ingesta → memoria → relaciones → cognición → recuperación 
 
 SQLite/Room será la fuente de verdad inicial; FTS5 cubrirá búsqueda textual. El grafo se representará mediante tablas relacionales tipadas. Los archivos originales vivirán en almacenamiento privado, fuera de grandes BLOBs de la base de datos.
 
+## Aplicación Android
+- [Guía de desarrollo y ejecución](README-ANDROID.md)
+- [Estado de implementación](docs/IMPLEMENTATION_STATUS.md)
+- [Hoja de ruta](docs/ROADMAP.md)
+
+La primera alpha Android ya contiene captura textual, búsqueda local, clasificación epistémica, historial de revisiones y relaciones tipadas. La base sigue en una rama de revisión y aún necesita CI completa y pruebas en el Galaxy A55.
+
 ## Documentación
 - [Visión](docs/VISION.md)
 - [Arquitectura](docs/ARCHITECTURE.md)
@@ -46,7 +53,7 @@ SQLite/Room será la fuente de verdad inicial; FTS5 cubrirá búsqueda textual. 
 - [Benchmark en Galaxy A55](docs/DEVICE_BENCHMARK.md)
 
 ## Estado
-Fase de fundación arquitectónica. Los documentos distinguen decisiones acordadas, propuestas técnicas y aspectos pendientes de validar. La implementación será incremental y verificable.
+Fase de implementación Android temprana. El código presente, las pruebas automatizadas y la validación en dispositivo se reportan por separado; no se declara una fase completa hasta que sus comprobaciones estén verdes.
 
 ## Licencia
 Pendiente de decisión. No se asume ninguna licencia ni permiso de redistribución.

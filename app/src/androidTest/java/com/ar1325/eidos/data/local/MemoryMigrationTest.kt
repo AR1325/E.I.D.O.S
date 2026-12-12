@@ -1,0 +1,194 @@
+package com.ar1325.eidos.data.local
+
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.ar1325.eidos.data.LearningProposalRepository
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class MemoryMigrationTest {
+    @Test
+    fun migrationPreservesLegacyMemoriesAndCreatesInitialRevisions() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val databaseName = "eidos-migration-test.db"
+        context.deleteDatabase(databaseName)
+
+        LegacyV1Database(context, databaseName).writableDatabase.close()
+
+        val database = Room.databaseBuilder(
+            context,
+            EidosDatabase::class.java,
+            databaseName
+        )
+            .addMigrations(
+                EidosDatabase.MIGRATION_1_2,
+                EidosDatabase.MIGRATION_2_3,
+                EidosDatabase.MIGRATION_3_4
+            )
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val first = database.memoryDao().findById(7L)
+            val second = database.memoryDao().findById(8L)
+
+            assertNotNull(first)
+            assertNotNull(second)
+            assertEquals("Migración", first?.title)
+            assertEquals("Contenido que debe conservarse", first?.content)
+            assertEquals(100L, first?.createdAt)
+            assertEquals(200L, first?.updatedAt)
+            assertEquals(200L, first?.recordedAt)
+            assertEquals("default", first?.workspaceId)
+            assertTrue(first?.uuid?.isNotBlank() == true)
+            assertNotNull(first?.currentRevisionId)
+
+            val revisions = database.memoryRevisionDao()
+                .observeRevisions(7L)
+                .first()
+            assertEquals(1, revisions.size)
+            assertEquals("Migración inicial", revisions.single().reason)
+            assertEquals(first?.currentRevisionId, revisions.single().revisionId)
+            assertEquals(first?.title, revisions.single().title)
+            assertEquals(first?.content, revisions.single().content)
+
+            val source = SourceEntity(
+                id = "migration-source",
+                sourceType = "document",
+                displayName = "legacy.txt",
+                originalUri = null,
+                mimeType = "text/plain",
+                sizeBytes = 15L,
+                sha256 = "migration-hash",
+                capturedAt = 300L,
+                createdAt = 300L,
+                privatePath = "sources/migration-source.txt",
+                ingestionStatus = "ready"
+            )
+            database.sourceDao().insert(source)
+            assertEquals(
+                source.privatePath,
+                database.sourceDao().findBySha256("migration-hash")?.privatePath
+            )
+
+            database.sourceChunkDao().insertAll(
+                listOf(
+                    SourceChunkEntity(
+                        id = "migration-chunk",
+                        sourceId = source.id,
+                        chunkIndex = 0,
+                        content = "Texto de prueba",
+                        charStart = 0,
+                        charEnd = 15,
+                        createdAt = 300L
+                    )
+                )
+            )
+            val chunks = database.sourceChunkDao().observeChunks(source.id).first()
+            assertEquals(1, chunks.size)
+            assertEquals("Texto de prueba", chunks.single().content)
+            assertEquals(15, chunks.single().charEnd)
+
+            val proposal = LearningProposalEntity(
+                id = "proposal-migration",
+                proposalType = "cognitive_pattern",
+                targetMemoryId = 7L,
+                proposedValue = "Prefiere comparar alternativas",
+                rationale = "Patrón observado en varias decisiones",
+                evidenceSummary = "Dos recuerdos y una fuente",
+                confidence = 0.82,
+                status = ProposalStatuses.PENDING,
+                createdAt = 500L,
+                reviewedAt = null,
+                reviewNote = null
+            )
+            database.learningProposalDao().insert(proposal)
+            assertEquals(proposal, database.learningProposalDao().findById(proposal.id))
+            assertEquals(
+                1,
+                database.learningProposalDao().reviewPending(
+                    id = proposal.id,
+                    status = ProposalStatuses.ACCEPTED,
+                    reviewedAt = 600L,
+                    reviewNote = "Confirmado por el usuario"
+                )
+            )
+            assertEquals(
+                ProposalStatuses.ACCEPTED,
+                database.learningProposalDao().findById(proposal.id)?.status
+            )
+
+            val proposalRepository = LearningProposalRepository(
+                proposalDao = database.learningProposalDao(),
+                memoryDao = database.memoryDao()
+            )
+            val repositoryProposalId = proposalRepository.propose(
+                proposalType = LearningProposalTypes.COGNITIVE_PATTERN,
+                proposedValue = "Prefiere validar los cambios antes de integrarlos",
+                rationale = "Se repite en decisiones de desarrollo",
+                evidenceSummary = "Recuerdo 7 y sus revisiones",
+                targetMemoryId = 7L,
+                confidence = 0.91
+            )
+            val pending = proposalRepository.observe(ProposalStatuses.PENDING).first()
+            assertTrue(pending.any { it.id == repositoryProposalId })
+            assertTrue(
+                proposalRepository.review(
+                    id = repositoryProposalId,
+                    decision = ProposalStatuses.CORRECTED,
+                    note = "El patrón solo aplica a cambios de infraestructura"
+                )
+            )
+            assertEquals(
+                ProposalStatuses.CORRECTED,
+                database.learningProposalDao().findById(repositoryProposalId)?.status
+            )
+            assertTrue(
+                !proposalRepository.review(
+                    id = repositoryProposalId,
+                    decision = ProposalStatuses.ACCEPTED
+                )
+            )
+        } finally {
+            database.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    private class LegacyV1Database(
+        context: Context,
+        name: String
+    ) : SQLiteOpenHelper(context, name, null, 1) {
+        override fun onCreate(database: SQLiteDatabase) {
+            database.execSQL(
+                "CREATE TABLE memories (" +
+                    "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "title TEXT NOT NULL, content TEXT NOT NULL, " +
+                    "createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL)"
+            )
+            database.execSQL(
+                "CREATE INDEX index_memories_updatedAt ON memories(updatedAt)"
+            )
+            database.execSQL(
+                "INSERT INTO memories (id, title, content, createdAt, updatedAt) " +
+                    "VALUES (7, 'Migración', 'Contenido que debe conservarse', 100, 200)"
+            )
+            database.execSQL(
+                "INSERT INTO memories (id, title, content, createdAt, updatedAt) " +
+                    "VALUES (8, 'Segundo', 'Otro registro', 300, 400)"
+            )
+        }
+
+        override fun onUpgrade(database: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    }
+}

@@ -1,0 +1,848 @@
+package com.ar1325.eidos.ui
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.ar1325.eidos.data.MemoryKnowledgeRepository
+import com.ar1325.eidos.data.MemoryRepository
+import com.ar1325.eidos.data.LearningProposalRepository
+import com.ar1325.eidos.data.SourceRepository
+import com.ar1325.eidos.data.local.EpistemicStatuses
+import com.ar1325.eidos.data.local.MemoryEntity
+import com.ar1325.eidos.data.local.LearningProposalEntity
+import com.ar1325.eidos.data.local.ProposalStatuses
+import com.ar1325.eidos.data.local.MemoryRelationshipEntity
+import com.ar1325.eidos.data.local.MemoryRevisionEntity
+import com.ar1325.eidos.data.local.MemoryTypes
+import com.ar1325.eidos.data.local.SourceChunkEntity
+import com.ar1325.eidos.data.local.SourceEntity
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import java.text.DateFormat
+import java.util.Date
+
+@Composable
+fun EidosApp(
+    repository: MemoryRepository,
+    knowledgeRepository: MemoryKnowledgeRepository,
+    sourceRepository: SourceRepository,
+    learningProposalRepository: LearningProposalRepository
+) {
+    var query by remember { mutableStateOf("") }
+    var editorVisible by remember { mutableStateOf(false) }
+    var historyVisible by remember { mutableStateOf(false) }
+    var connectionsVisible by remember { mutableStateOf(false) }
+    var editingMemory by remember { mutableStateOf<MemoryEntity?>(null) }
+    var connectionError by remember { mutableStateOf<String?>(null) }
+    var learningVisible by remember { mutableStateOf(false) }
+    var correctionProposalId by remember { mutableStateOf<String?>(null) }
+    var correctionNote by remember { mutableStateOf("") }
+    var learningError by remember { mutableStateOf<String?>(null) }
+
+    val revisionsFlow = remember(editingMemory?.id) {
+        editingMemory?.let { repository.observeRevisions(it.id) }
+    }
+    val revisions by (revisionsFlow ?: flowOf<List<MemoryRevisionEntity>>(emptyList()))
+        .collectAsState(initial = emptyList())
+
+    val relationshipsFlow = remember(editingMemory?.id) {
+        editingMemory?.let { knowledgeRepository.observeRelationships(it.id) }
+    }
+    val relationships by (relationshipsFlow ?: flowOf<List<MemoryRelationshipEntity>>(emptyList()))
+        .collectAsState(initial = emptyList())
+
+    val memoriesFlow = remember(query) { repository.observeMemories(query) }
+    val memories by memoriesFlow.collectAsState(initial = emptyList())
+    val allMemoriesFlow = remember { repository.observeMemories("") }
+    val allMemories by allMemoriesFlow.collectAsState(initial = emptyList())
+    val proposalsFlow = remember { learningProposalRepository.observe(ProposalStatuses.PENDING) }
+    val pendingProposals by proposalsFlow.collectAsState(initial = emptyList())
+    val sourcesFlow = remember { sourceRepository.observeSources() }
+    val sources by sourcesFlow.collectAsState(initial = emptyList())
+    var sourceLibraryVisible by remember { mutableStateOf(false) }
+    var selectedSource by remember { mutableStateOf<SourceEntity?>(null) }
+    var sourceEvidenceMessage by remember { mutableStateOf<String?>(null) }
+    var sourceEvidenceError by remember { mutableStateOf<String?>(null) }
+    val sourceChunksFlow = remember(selectedSource?.id) {
+        selectedSource?.let { sourceRepository.observeChunks(it.id) }
+    }
+    val sourceChunks by (
+        sourceChunksFlow ?: flowOf<List<SourceChunkEntity>>(emptyList())
+    ).collectAsState(initial = emptyList())
+    var sourceImporting by remember { mutableStateOf(false) }
+    var sourceStatusMessage by remember { mutableStateOf<String?>(null) }
+    var sourceErrorMessage by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val documentPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                sourceImporting = true
+                sourceStatusMessage = null
+                sourceErrorMessage = null
+                try {
+                    val result = sourceRepository.importDocument(uri.toString())
+                    sourceStatusMessage = if (result.duplicate) {
+                        "Este documento ya existe. No se creó una copia duplicada."
+                    } else {
+                        "Documento guardado. " + result.chunkCount + " fragmentos creados."
+                    }
+                } catch (error: Exception) {
+                    sourceErrorMessage = error.message ?: "No se pudo importar el documento."
+                } finally {
+                    sourceImporting = false
+                }
+            }
+        }
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = {
+                    editingMemory = null
+                    editorVisible = true
+                },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            ) {
+                Text("+", style = MaterialTheme.typography.headlineMedium)
+            }
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 22.dp)
+        ) {
+            Spacer(Modifier.size(28.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "EIDOS",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = MaterialTheme.typography.headlineMedium.letterSpacing
+                    )
+                    Text(
+                        "MEMORIA PERSONAL",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                        letterSpacing = MaterialTheme.typography.labelSmall.letterSpacing * 1.4f
+                    )
+                }
+                TextButton(onClick = { learningVisible = true }) {
+                    Text("APRENDIZAJE · " + pendingProposals.size)
+                }
+                TextButton(onClick = { sourceLibraryVisible = true }) {
+                    Text("FUENTES · " + sources.size)
+                }
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surfaceVariant
+                ) {
+                    Text(
+                        "LOCAL",
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Spacer(Modifier.size(26.dp))
+            Text(
+                "Un lugar para conectar lo que importa.",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Spacer(Modifier.size(14.dp))
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                placeholder = { Text("Buscar en tu memoria") },
+                shape = RoundedCornerShape(16.dp)
+            )
+            Spacer(Modifier.size(20.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "RECUERDOS",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.secondary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    memories.size.toString().padStart(2, '0'),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.size(10.dp))
+
+            if (memories.isEmpty()) {
+                EmptyMemoryState(
+                    hasQuery = query.isNotBlank(),
+                    modifier = Modifier.weight(1f)
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(memories, key = { it.id }) { memory ->
+                        MemoryCard(
+                            memory = memory,
+                            onClick = {
+                                editingMemory = memory
+                                connectionError = null
+                                editorVisible = true
+                            }
+                        )
+                    }
+                    item { Spacer(Modifier.size(82.dp)) }
+                }
+            }
+        }
+    }
+
+
+    if (learningVisible) {
+        LearningProposalsDialog(
+            proposals = pendingProposals,
+            correctionProposalId = correctionProposalId,
+            correctionNote = correctionNote,
+            errorMessage = learningError,
+            onCorrectionNoteChange = { correctionNote = it },
+            onAccept = { proposal ->
+                scope.launch {
+                    try {
+                        learningProposalRepository.review(proposal.id, ProposalStatuses.ACCEPTED)
+                        learningError = null
+                    } catch (error: Exception) {
+                        learningError = error.message ?: "No se pudo aceptar la propuesta."
+                    }
+                }
+            },
+            onReject = { proposal ->
+                scope.launch {
+                    try {
+                        learningProposalRepository.review(proposal.id, ProposalStatuses.REJECTED)
+                        learningError = null
+                    } catch (error: Exception) {
+                        learningError = error.message ?: "No se pudo rechazar la propuesta."
+                    }
+                }
+            },
+            onStartCorrection = { proposal ->
+                correctionProposalId = proposal.id
+                correctionNote = ""
+                learningError = null
+            },
+            onConfirmCorrection = { proposal ->
+                scope.launch {
+                    try {
+                        learningProposalRepository.review(
+                            proposal.id,
+                            ProposalStatuses.CORRECTED,
+                            correctionNote
+                        )
+                        correctionProposalId = null
+                        correctionNote = ""
+                        learningError = null
+                    } catch (error: Exception) {
+                        learningError = error.message ?: "No se pudo guardar la corrección."
+                    }
+                }
+            },
+            onDismiss = {
+                learningVisible = false
+                correctionProposalId = null
+                correctionNote = ""
+                learningError = null
+            }
+        )
+    }
+
+    if (sourceLibraryVisible) {
+        SourceLibraryDialog(
+            sources = sources,
+            importing = sourceImporting,
+            statusMessage = sourceStatusMessage,
+            errorMessage = sourceErrorMessage,
+            onImport = {
+                documentPicker.launch(
+                    arrayOf(
+                        "text/*",
+                        "application/json",
+                        "application/xml",
+                        "application/yaml",
+                        "application/x-yaml"
+                    )
+                )
+            },
+            onOpenSource = { source ->
+                sourceLibraryVisible = false
+                selectedSource = source
+                sourceEvidenceMessage = null
+                sourceEvidenceError = null
+            },
+            onDismiss = { sourceLibraryVisible = false }
+        )
+    }
+
+    selectedSource?.let { currentSource ->
+        SourceDetailsDialog(
+            source = currentSource,
+            chunks = sourceChunks,
+            memories = allMemories,
+            statusMessage = sourceEvidenceMessage,
+            errorMessage = sourceEvidenceError,
+            onAttachEvidence = { memoryId, chunk ->
+                scope.launch {
+                    try {
+                        knowledgeRepository.addEvidence(
+                            memoryId = memoryId,
+                            sourceId = currentSource.id,
+                            evidenceType = "source_chunk",
+                            locator = "characters:" + chunk.charStart + "-" + chunk.charEnd,
+                            excerpt = chunk.content,
+                            note = "Fragmento importado de " + currentSource.displayName,
+                            epistemicStatus = EpistemicStatuses.OBSERVED
+                        )
+                        sourceEvidenceMessage = "Fragmento " + (chunk.chunkIndex + 1) +
+                            " vinculado como evidencia."
+                        sourceEvidenceError = null
+                    } catch (error: Exception) {
+                        sourceEvidenceError = error.message ?: "No se pudo vincular el fragmento."
+                    }
+                }
+            },
+            onDismiss = { selectedSource = null }
+        )
+    }
+
+    if (editorVisible) {
+        MemoryEditorDialog(
+            memory = editingMemory,
+            revisions = revisions,
+            relationshipCount = relationships.size,
+            onShowHistory = {
+                editorVisible = false
+                historyVisible = true
+            },
+            onShowConnections = {
+                editorVisible = false
+                connectionError = null
+                connectionsVisible = true
+            },
+            onDismiss = { editorVisible = false },
+            onSave = { title, content, memoryType, epistemicStatus ->
+                scope.launch {
+                    repository.save(
+                        id = editingMemory?.id,
+                        title = title,
+                        content = content,
+                        createdAt = editingMemory?.createdAt,
+                        memoryType = memoryType,
+                        epistemicStatus = epistemicStatus
+                    )
+                    editorVisible = false
+                }
+            },
+            onDelete = editingMemory?.let { memoryToDelete ->
+                {
+                    scope.launch {
+                        repository.delete(memoryToDelete)
+                        editorVisible = false
+                    }
+                }
+            }
+        )
+    }
+
+    if (historyVisible) {
+        MemoryHistoryDialog(
+            memoryTitle = editingMemory?.title.orEmpty(),
+            revisions = revisions,
+            onDismiss = {
+                historyVisible = false
+                editorVisible = editingMemory != null
+            }
+        )
+    }
+
+    if (connectionsVisible) {
+        editingMemory?.let { currentMemory ->
+            MemoryConnectionsDialog(
+                currentMemory = currentMemory,
+                memories = allMemories,
+                relationships = relationships,
+                errorMessage = connectionError,
+                onAddRelationship = { targetId, type, note ->
+                    scope.launch {
+                        try {
+                            connectionError = null
+                            knowledgeRepository.createRelationship(
+                                fromMemoryId = currentMemory.id,
+                                toMemoryId = targetId,
+                                relationshipType = type,
+                                note = note
+                            )
+                        } catch (error: Exception) {
+                            connectionError = error.message ?: "No se pudo crear la conexión."
+                        }
+                    }
+                },
+                onReviewRelationship = { relationshipId, accepted ->
+                    scope.launch {
+                        try {
+                            knowledgeRepository.reviewRelationship(relationshipId, accepted)
+                            connectionError = null
+                        } catch (error: Exception) {
+                            connectionError = error.message ?: "No se pudo revisar la propuesta."
+                        }
+                    }
+                },
+                onDismiss = {
+                    connectionsVisible = false
+                    editorVisible = editingMemory != null
+                    connectionError = null
+                }
+            )
+        }
+    }
+}
+
+
+@Composable
+private fun LearningProposalsDialog(
+    proposals: List<LearningProposalEntity>,
+    correctionProposalId: String?,
+    correctionNote: String,
+    errorMessage: String?,
+    onCorrectionNoteChange: (String) -> Unit,
+    onAccept: (LearningProposalEntity) -> Unit,
+    onReject: (LearningProposalEntity) -> Unit,
+    onStartCorrection: (LearningProposalEntity) -> Unit,
+    onConfirmCorrection: (LearningProposalEntity) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Aprendizaje asistido") },
+        text = {
+            Column(modifier = Modifier.heightIn(max = 480.dp)) {
+                Text(
+                    "EIDOS no incorpora estos hallazgos por su cuenta. Revisa cada propuesta.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.size(12.dp))
+                if (proposals.isEmpty()) {
+                    Text("No hay propuestas pendientes.")
+                } else {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(proposals, key = { it.id }) { proposal ->
+                            Card(
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surface
+                                )
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        proposal.proposedValue,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        proposal.rationale,
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    Text(
+                                        "Evidencia: " + proposal.evidenceSummary,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    proposal.confidence?.let {
+                                        Text(
+                                            "Confianza de extracción: " +
+                                                (it * 100).toInt() + "%",
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    }
+                                    if (correctionProposalId == proposal.id) {
+                                        OutlinedTextField(
+                                            value = correctionNote,
+                                            onValueChange = onCorrectionNoteChange,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            label = { Text("Describe la corrección") },
+                                            minLines = 2
+                                        )
+                                        TextButton(
+                                            onClick = { onConfirmCorrection(proposal) },
+                                            enabled = correctionNote.isNotBlank()
+                                        ) { Text("Guardar corrección") }
+                                    } else {
+                                        Row {
+                                            TextButton(onClick = { onAccept(proposal) }) {
+                                                Text("Aceptar")
+                                            }
+                                            TextButton(onClick = { onReject(proposal) }) {
+                                                Text("Rechazar")
+                                            }
+                                            TextButton(onClick = { onStartCorrection(proposal) }) {
+                                                Text("Corregir")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (errorMessage != null) {
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        errorMessage,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Cerrar") }
+        }
+    )
+}
+
+@Composable
+private fun MemoryCard(
+    memory: MemoryEntity,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        )
+    ) {
+        Column(modifier = Modifier.padding(17.dp)) {
+            Text(
+                memory.title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            if (memory.content.isNotBlank()) {
+                Spacer(Modifier.size(7.dp))
+                Text(
+                    memory.content,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 3
+                )
+            }
+            Spacer(Modifier.size(12.dp))
+            Text(
+                DateFormat.getDateTimeInstance(
+                    DateFormat.MEDIUM,
+                    DateFormat.SHORT
+                ).format(Date(memory.updatedAt)) +
+                    "  ·  " + memory.memoryType.replace('_', ' ').uppercase() +
+                        "  ·  " + epistemicStatusLabel(memory.epistemicStatus),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary
+            )
+        }
+    }
+}
+
+@Composable
+private fun epistemicStatusLabel(status: String): String = when (status) {
+    EpistemicStatuses.ASSERTED -> "DECLARADO"
+    EpistemicStatuses.OBSERVED -> "OBSERVADO"
+    EpistemicStatuses.INFERRED -> "INFERIDO"
+    EpistemicStatuses.VERIFIED -> "VERIFICADO"
+    EpistemicStatuses.HYPOTHESIS -> "HIPÓTESIS"
+    EpistemicStatuses.DISPUTED -> "DISPUTADO"
+    EpistemicStatuses.RETRACTED -> "RETIRADO"
+    else -> status.uppercase()
+}
+
+@Composable
+private fun EmptyMemoryState(
+    hasQuery: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(
+            if (hasQuery) "No encontramos coincidencias" else "Todavía no hay recuerdos",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(Modifier.size(8.dp))
+        Text(
+            if (hasQuery) "Prueba con otras palabras." else "Guarda una idea, una experiencia o algo que quieras conservar.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun MemoryHistoryDialog(
+    memoryTitle: String,
+    revisions: List<MemoryRevisionEntity>,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Historial · " + memoryTitle) },
+        text = {
+            if (revisions.isEmpty()) {
+                Text("Todavía no hay revisiones guardadas.")
+            } else {
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 420.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(revisions, key = { it.revisionId }) { revision ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surface
+                            )
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp)) {
+                                Text(
+                                    "VERSIÓN " + revision.revisionNumber,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                                Spacer(Modifier.size(5.dp))
+                                Text(
+                                    revision.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                if (revision.content.isNotBlank()) {
+                                    Spacer(Modifier.size(5.dp))
+                                    Text(
+                                        revision.content,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 4
+                                    )
+                                }
+                                Spacer(Modifier.size(8.dp))
+                                Text(
+                                    (revision.reason ?: "Sin motivo") + " · " +
+                                        DateFormat.getDateTimeInstance(
+                                            DateFormat.MEDIUM,
+                                            DateFormat.SHORT
+                                        ).format(Date(revision.recordedAt)),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Cerrar") }
+        },
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(24.dp)
+    )
+}
+
+@Composable
+private fun MemoryEditorDialog(
+    memory: MemoryEntity?,
+    revisions: List<MemoryRevisionEntity>,
+    relationshipCount: Int,
+    onShowHistory: () -> Unit,
+    onShowConnections: () -> Unit,
+    onDismiss: () -> Unit,
+    onSave: (String, String, String, String) -> Unit,
+    onDelete: (() -> Unit)?
+) {
+    var title by remember(memory?.id) { mutableStateOf(memory?.title.orEmpty()) }
+    var content by remember(memory?.id) { mutableStateOf(memory?.content.orEmpty()) }
+    var selectedType by remember(memory?.id) {
+        mutableStateOf(memory?.memoryType ?: MemoryTypes.NOTE)
+    }
+    var selectedStatus by remember(memory?.id) {
+        mutableStateOf(memory?.epistemicStatus ?: EpistemicStatuses.ASSERTED)
+    }
+    var typeMenuExpanded by remember { mutableStateOf(false) }
+    var statusMenuExpanded by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(if (memory == null) "Nuevo recuerdo" else "Editar recuerdo")
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Título") }
+                )
+                TextButton(onClick = { typeMenuExpanded = true }) {
+                    Text("Tipo · " + selectedType.replace('_', ' ').uppercase())
+                }
+                if (memory != null) {
+                    Row {
+                        TextButton(onClick = onShowHistory) {
+                            Text("Historial · " + revisions.size)
+                        }
+                        TextButton(onClick = onShowConnections) {
+                            Text("Conexiones · " + relationshipCount)
+                        }
+                    }
+                }
+                DropdownMenu(
+                    expanded = typeMenuExpanded,
+                    onDismissRequest = { typeMenuExpanded = false }
+                ) {
+                    listOf(
+                        MemoryTypes.NOTE,
+                        MemoryTypes.IDEA,
+                        MemoryTypes.EXPERIENCE,
+                        MemoryTypes.DECISION,
+                        MemoryTypes.OBSERVATION,
+                        MemoryTypes.KNOWLEDGE,
+                        MemoryTypes.PROJECT_CONTEXT,
+                        MemoryTypes.PREFERENCE
+                    ).forEach { type ->
+                        DropdownMenuItem(
+                            text = { Text(type.replace('_', ' ').uppercase()) },
+                            onClick = {
+                                selectedType = type
+                                typeMenuExpanded = false
+                            }
+                        )
+                    }
+                }
+                TextButton(onClick = { statusMenuExpanded = true }) {
+                    Text("Estado · " + epistemicStatusLabel(selectedStatus))
+                }
+                DropdownMenu(
+                    expanded = statusMenuExpanded,
+                    onDismissRequest = { statusMenuExpanded = false }
+                ) {
+                    listOf(
+                        EpistemicStatuses.ASSERTED,
+                        EpistemicStatuses.OBSERVED,
+                        EpistemicStatuses.INFERRED,
+                        EpistemicStatuses.VERIFIED,
+                        EpistemicStatuses.HYPOTHESIS,
+                        EpistemicStatuses.DISPUTED,
+                        EpistemicStatuses.RETRACTED
+                    ).forEach { status ->
+                        DropdownMenuItem(
+                            text = { Text(epistemicStatusLabel(status)) },
+                            onClick = {
+                                selectedStatus = status
+                                statusMenuExpanded = false
+                            }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = content,
+                    onValueChange = { content = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 4,
+                    maxLines = 7,
+                    label = { Text("¿Qué quieres recordar?") }
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onSave(title, content, selectedType, selectedStatus) },
+                enabled = title.isNotBlank() || content.isNotBlank()
+            ) {
+                Text("Guardar")
+            }
+        },
+        dismissButton = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (onDelete != null) {
+                    TextButton(onClick = onDelete) {
+                        Text("Eliminar", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text("Cancelar")
+                }
+            }
+        },
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(24.dp)
+    )
+}

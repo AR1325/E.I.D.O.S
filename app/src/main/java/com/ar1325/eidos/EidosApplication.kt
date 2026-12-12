@@ -1,0 +1,76 @@
+package com.ar1325.eidos
+
+import android.app.Application
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.ar1325.eidos.data.MemoryKnowledgeRepository
+import com.ar1325.eidos.data.AndroidSourceStorage
+import com.ar1325.eidos.data.MemoryRepository
+import com.ar1325.eidos.data.LearningProposalRepository
+import com.ar1325.eidos.data.RoomTransactionRunner
+import com.ar1325.eidos.data.SourceRepository
+import com.ar1325.eidos.data.local.EidosDatabase
+
+class EidosApplication : Application() {
+    lateinit var memoryRepository: MemoryRepository
+        private set
+
+    lateinit var memoryKnowledgeRepository: MemoryKnowledgeRepository
+        private set
+
+    lateinit var sourceRepository: SourceRepository
+        private set
+
+    lateinit var learningProposalRepository: LearningProposalRepository
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        val database = Room.databaseBuilder(
+            applicationContext,
+            EidosDatabase::class.java,
+            "eidos-memory.db"
+        )
+            .addMigrations(
+                EidosDatabase.MIGRATION_1_2,
+                EidosDatabase.MIGRATION_2_3,
+                EidosDatabase.MIGRATION_3_4
+            )
+            .addCallback(object : RoomDatabase.Callback() {
+                override fun onCreate(db: SupportSQLiteDatabase) {
+                    val now = System.currentTimeMillis()
+                    db.execSQL(
+                        "INSERT INTO workspaces (id, name, createdAt, updatedAt) " +
+                            "VALUES ('default', 'Personal', ?, ?)",
+                        arrayOf(now, now)
+                    )
+                }
+            })
+            .build()
+
+        val transactionRunner = RoomTransactionRunner(database)
+        memoryRepository = MemoryRepository(
+            dao = database.memoryDao(),
+            revisionDao = database.memoryRevisionDao(),
+            transactionRunner = transactionRunner
+        )
+        memoryKnowledgeRepository = MemoryKnowledgeRepository(
+            memoryDao = database.memoryDao(),
+            sourceDao = database.sourceDao(),
+            relationshipDao = database.memoryRelationshipDao(),
+            evidenceDao = database.memoryEvidenceDao(),
+            transactionRunner = transactionRunner
+        )
+        sourceRepository = SourceRepository(
+            sourceDao = database.sourceDao(),
+            sourceChunkDao = database.sourceChunkDao(),
+            storage = AndroidSourceStorage(applicationContext),
+            transactionRunner = transactionRunner
+        )
+        learningProposalRepository = LearningProposalRepository(
+            proposalDao = database.learningProposalDao(),
+            memoryDao = database.memoryDao()
+        )
+    }
+}
