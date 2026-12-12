@@ -33,13 +33,39 @@ class MemoryRepository(
             dao.findById(requestedId)
                 ?: throw IllegalArgumentException("El recuerdo solicitado ya no existe.")
         }
-        val now = System.currentTimeMillis()
         val cleanTitle = title.trim().ifBlank { "Sin título" }
         val cleanContent = content.trim()
         val selectedType = memoryType?.takeIf { it in MemoryTypes.all }
             ?: existing?.memoryType ?: MemoryTypes.NOTE
         val selectedStatus = epistemicStatus?.takeIf { it in EpistemicStatuses.all }
             ?: existing?.epistemicStatus ?: EpistemicStatuses.ASSERTED
+
+        if (
+            existing != null &&
+            existing.title == cleanTitle &&
+            existing.content == cleanContent &&
+            existing.memoryType == selectedType &&
+            existing.epistemicStatus == selectedStatus
+        ) {
+            return@withTransaction existing.id
+        }
+
+        val wallClockNow = System.currentTimeMillis()
+        val now = maxOf(wallClockNow, (existing?.validFrom ?: (wallClockNow - 1L)) + 1L)
+
+        if (existing != null) {
+            existing.currentRevisionId?.let { currentRevisionId ->
+                check(
+                    revisionDao.closeValidityInterval(
+                        revisionId = currentRevisionId,
+                        memoryId = existing.id,
+                        validTo = now
+                    ) == 1
+                ) {
+                    "No se pudo cerrar el período de validez de la versión anterior."
+                }
+            }
+        }
 
         val draft = if (existing == null) {
             val creationTime = createdAt ?: now
@@ -70,7 +96,9 @@ class MemoryRepository(
                 normalizedContent = normalize(cleanTitle + " " + cleanContent),
                 epistemicStatus = selectedStatus,
                 updatedAt = now,
-                recordedAt = now
+                recordedAt = now,
+                validFrom = now,
+                validTo = null
             )
         }
 
@@ -91,7 +119,7 @@ class MemoryRepository(
             reason = if (existing == null) "Creación inicial" else "Edición manual",
             recordedAt = now,
             validFrom = persisted.validFrom,
-            validTo = persisted.validTo,
+            validTo = null,
             epistemicStatus = persisted.epistemicStatus,
             interpretationConfidence = persisted.interpretationConfidence
         )
