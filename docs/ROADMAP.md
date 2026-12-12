@@ -11,10 +11,10 @@ Las fases se validan con pruebas reales en el Galaxy A55. Las casillas de implem
 ## Fase 1: Android mínimo
 - [x] Kotlin + Jetpack Compose y diseño base.
 - [x] Gradle Wrapper y build reproducible.
-- [x] Room, workspace y captura manual.
+- [x] Room v4, workspace y captura manual.
 - [x] Listar, abrir, editar, buscar y eliminar recuerdos.
 - [x] Pruebas unitarias de repositorio.
-- [x] Prueba instrumentada de migración 1→2→3 implementada.
+- [x] Prueba instrumentada de migración 1→2→3→4 implementada.
 - [ ] CI verde que incluya migración instrumentada.
 - [ ] Validación funcional en Galaxy A55.
 
@@ -42,7 +42,8 @@ Salida: cada fragmento rastreable hasta su fuente original y enlazable con conoc
 - [x] Revisiones numeradas e intervalos de validez.
 - [ ] Conceptos y entidades normalizados.
 - [ ] Afirmaciones separadas de recuerdos y evidencia.
-- [ ] LearningProposal y feedback persistente.
+- [x] Persistencia de LearningProposal con aceptación, rechazo y corrección revisables.
+- [ ] Interfaz de revisión y feedback contextual para propuestas.
 - [ ] Restauración de revisiones desde la interfaz.
 - [ ] Tiempo válido editable y consultas temporales.
 
@@ -76,7 +77,7 @@ Salida: cada fragmento rastreable hasta su fuente original y enlazable con conoc
 - [ ] Panel de recursos, consumo y salud.
 
 ## Prioridad inmediata
-1. Conseguir CI verde para la migración y las pruebas de ingesta.
+1. Conseguir CI verde para la migración 1→4, ingesta e instalación de APK en emulador.
 2. Validar la importación y vinculación de evidencia en Galaxy A55.
 3. Añadir FTS5 antes de incorporar un modelo generativo.
 4. Implementar propuestas de aprendizaje revisables.
