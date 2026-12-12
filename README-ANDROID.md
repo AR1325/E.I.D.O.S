@@ -1,55 +1,44 @@
 # EIDOS Android
 
-Base Android local de EIDOS. Incluye captura, edición, búsqueda, clasificación epistémica, revisiones históricas y relaciones tipadas entre recuerdos con Room. No requiere Internet, cuenta, API ni modelo generativo.
+Aplicación Android local de EIDOS. Incluye captura manual de recuerdos, clasificación epistémica, historial temporal, relaciones tipadas e importación de documentos de texto con Room. No requiere cuenta, API, modelo generativo ni permiso de Internet.
 
 ## Requisitos de desarrollo
 - Android Studio compatible con Android Gradle Plugin 9.4.0.
 - JDK 17.
 - Android SDK Platform 37.2.
-- Gradle Wrapper 9.6.0 incluido. No necesitas instalar Gradle globalmente.
+- Gradle Wrapper 9.6.0 incluido.
 
-## Abrir
-Abre la raíz del repositorio en Android Studio y sincroniza Gradle. Si Android Studio ofrece actualizar Gradle o AGP, revisa los cambios antes de aceptarlos.
+## Abrir y ejecutar
+Abre la raíz del repositorio en Android Studio y sincroniza Gradle. Selecciona el módulo app y ejecútalo en un dispositivo Android o emulador.
 
-## Ejecutar
-Selecciona el módulo `app` y ejecútalo en un dispositivo Android o emulador. El manifiesto no declara permiso INTERNET. La base `eidos-memory.db` vive en el espacio privado de la aplicación.
+Desde una terminal:
 
-Desde una terminal en la raíz del repositorio puedes compilar con:
+    ./gradlew :app:testDebugUnitTest
+    ./gradlew :app:assembleDebug
 
-```bash
-./gradlew :app:testDebugUnitTest
-./gradlew :app:assembleDebug
-```
-
-En Windows usa `gradlew.bat` con los mismos argumentos.
+En Windows usa gradlew.bat con los mismos argumentos.
 
 ## Incluido en esta iteración
 - Crear, editar, buscar y eliminar recuerdos.
-- Selector de tipo: idea, experiencia, decisión, observación, conocimiento, contexto de proyecto, preferencia y nota.
-- Estado epistémico explícito: declarado, observado, inferido, verificado, hipótesis, disputado y retirado.
-- Historial de revisiones consultable desde el editor.
-- Al editar, la versión anterior cierra su intervalo de validez y la nueva versión comienza uno nuevo en la misma transacción.
-- Guardar sin cambios no genera una revisión artificial.
-- Relaciones tipadas consultables y gestionables desde la interfaz.
-- Relaciones creadas por el usuario confirmadas; propuestas del sistema requieren revisión.
-- Entidades locales para fuentes y evidencias, con validación de sus referencias en el repositorio.
-- Migración desde el primer esquema, preservando los registros previos.
-- Tema oscuro neutral y persistencia local.
+- Tipos de memoria y estados epistémicos explícitos.
+- Historial de revisiones con intervalos de validez.
+- Relaciones tipadas, revisables y consultables.
+- Selector Android de documentos de texto.
+- Formatos iniciales: TXT, Markdown, CSV, JSON, XML, HTML y YAML.
+- Copia del original al almacenamiento privado de la aplicación.
+- SHA-256, metadatos MIME, tamaño, URI de origen y estado de ingesta.
+- Extracción UTF-8 local con límite de 4 MiB por documento.
+- Fragmentación con solapamiento y offsets exactos hacia el texto extraído.
+- Deduplicación por SHA-256.
+- Migración Room 1→2→3 con prueba instrumentada.
+- Sin permiso INTERNET.
 
 ## Limitaciones conocidas
-- El historial todavía no permite restaurar una revisión desde la interfaz.
-- Las entidades de fuente y evidencia aún no cuentan con un flujo completo de importación/creación visible.
-- No hay todavía exportación ni restauración.
-- No se ha integrado inferencia, embeddings, FTS5 ni OCR.
-- No hay cifrado de campos sensibles a nivel de aplicación. No guardar contraseñas ni datos especialmente sensibles en esta alpha.
-- La migración Room v1→v2 tiene prueba instrumentada, pendiente de completar CI en emulador.
-- La aplicación todavía debe probarse en el Galaxy A55.
+- PDF, DOCX, hojas de cálculo, OCR e imágenes aún no están soportados.
+- Las fuentes se pueden importar y listar, pero la interfaz todavía no permite vincular un fragmento a un recuerdo como evidencia.
+- La búsqueda FTS5 todavía no está integrada.
+- No hay exportación/restauración ni cifrado de campos sensibles a nivel de aplicación.
+- La migración y la ingesta deben completar CI y pruebas reales en el Galaxy A55 antes de considerarse validadas.
 
 ## Verificación
-La CI ejecuta pruebas unitarias, genera el APK debug y ejecuta la prueba de migración v1→v2 en emulador. El emulador de CI se inicia con TCG cuando no hay aceleración KVM disponible, mediante la variable `ANDROID_I_WANT_MY_TCG=yes`. Cuando el workflow completa con éxito, publica `eidos-debug-apk` durante 14 días.
-
-Antes de declarar la fase completa:
-1. Obtener CI verde, incluida la migración.
-2. Instalar en el Galaxy A55.
-3. Probar captura, edición, clasificación, historial, búsqueda, conexiones y borrado.
-4. Forzar cierre y comprobar la persistencia al reabrir.
+La CI ejecuta pruebas unitarias, genera el APK debug y ejecuta la prueba instrumentada de migración en emulador. Cuando el workflow termina con éxito, publica el artefacto eidos-debug-apk durante 14 días.

@@ -2,64 +2,56 @@
 
 ## Android Foundation + Cognitive Memory Core
 
-**Rama:** `feature/android-foundation`  
-**Versión preparada:** `0.3.0-alpha04`  
-**Estado:** memoria v2, historial, relaciones tipadas y cierre transaccional de intervalos de validez implementados. La CI completa con prueba instrumentada y la validación en Galaxy A55 siguen pendientes.
+**Rama:** feature/android-foundation  
+**Versión preparada:** 0.4.0-alpha05  
+**Estado:** ingesta inicial de documentos de texto añadida sobre Room v3. La CI completa y la validación en Galaxy A55 siguen pendientes.
 
 ### Implementado
 - Kotlin, Jetpack Compose y Material 3.
-- Room/SQLite como persistencia local.
-- Gradle Wrapper oficial 9.6.0, scripts Unix/Windows y JAR.
-- Workflow CI con pruebas unitarias, APK debug y prueba instrumentada de migración.
-- Memorias con UUID estable y clave interna compatible con registros existentes.
-- Tipos: note, idea, experience, decision, observation, knowledge, project_context y preference.
-- Estados: asserted, observed, inferred, verified, hypothesis, disputed y retracted.
-- Selector de tipo y estado epistémico en el editor.
-- Temporalidad registrada: recordedAt, validFrom y validTo.
-- Al editar, el intervalo de la revisión anterior se cierra y la nueva versión comienza su validez en la misma transacción.
-- Guardados sin cambios no crean revisiones duplicadas.
-- Procedencia mediante workspace y source.
-- Confianza de interpretación separada del estado epistémico.
-- Revisiones numeradas que conservan snapshots en cada creación y edición.
-- Diálogo de historial con versiones, fecha y motivo.
-- Relaciones tipadas, consultables y gestionables desde la interfaz.
-- Conexiones creadas por el usuario quedan confirmadas; propuestas del sistema requieren revisión.
-- Evidencia vinculada a memorias y fuentes, con validación de referencias.
-- Borrado físico con cascada de revisiones, relaciones y evidencias.
-- Pruebas unitarias para persistencia, intervalos temporales, revisiones, relaciones y evidencia.
+- Room/SQLite local; el manifiesto no declara permiso INTERNET.
+- Gradle Wrapper oficial 9.6.0.
+- Captura, edición, búsqueda y eliminación de recuerdos.
+- Tipos y estados epistémicos.
+- UUID estable, procedencia, marcas temporales e historial de revisiones.
+- Intervalos de validez por revisión, cerrados transaccionalmente al editar.
+- Relaciones tipadas y propuestas que requieren revisión.
+- Entidades de fuentes y evidencias.
+- Selector Android OpenDocument para archivos de texto.
+- Copia del documento original al almacenamiento privado de la aplicación.
+- Metadatos de origen, ruta privada relativa, MIME, tamaño y SHA-256.
+- Extracción UTF-8 con rechazo de contenido binario y límite de 4 MiB.
+- Fragmentos con índices y offsets de caracteres que apuntan al texto extraído.
+- Deduplicación por hash.
+- Visor de biblioteca de fuentes.
+- Pruebas unitarias del chunker y la deduplicación.
+
+### Formatos de ingesta inicial
+TXT, Markdown, CSV, JSON, XML, HTML, YAML, LOG y PROPERTIES cuando el proveedor entrega texto UTF-8. No se intenta interpretar formatos binarios como texto plano.
 
 ### Migración
-La migración Room 1→2 conserva registros anteriores, genera UUIDs y crea una revisión inicial por recuerdo. La prueba instrumentada existe, pero la primera ejecución no llegó a correrla: el emulador murió al arrancar porque el runner usó `-accel off` sin la variable de autorización que exige la versión actual del emulador. El workflow incorpora esa variable para el próximo intento.
+Room v1→v2 conserva los recuerdos y crea revisiones iniciales. Room v2→v3 añade la ruta privada y estado de ingesta a las fuentes, además de source_chunks. La prueba instrumentada recorre la cadena desde v1 hasta el esquema actual. No se declara aprobada hasta que la CI la ejecute correctamente.
 
 ### Validación
-- Los commits `35dd462` y `dfd0c761` superaron compilación, pruebas unitarias y ensamblado del APK.
-- La prueba instrumentada de migración no se cuenta como aprobada hasta que el runner la ejecute y concluya con éxito.
-- La nueva lógica temporal requiere una ejecución de CI posterior a estos cambios.
+- Las ejecuciones anteriores confirmaron builds y pruebas unitarias en commits previos.
+- La última ejecución de alpha04 estaba en curso en el último chequeo; debe considerarse superada solo si el workflow termina verde.
+- Alpha05 necesita su propia ejecución completa de CI.
 - Prueba en Galaxy A55 todavía pendiente.
 
-### Toolchain
-- Android Gradle Plugin 9.4.0.
-- Gradle 9.6.0.
-- Kotlin 2.5.0 / KSP 2.3.15.
-- Compose BOM 2026.12.00.
-- Room 2.8.5.
-- JDK 17 / compileSdk 37.2 / minSdk 26.
-
 ### Pendiente
-1. Obtener CI verde incluyendo migración instrumentada y nuevas pruebas temporales.
-2. Instalar en Galaxy A55 y validar captura, edición, búsqueda, historial, conexiones, borrado y persistencia.
-3. Crear UI para fuentes y evidencias.
-4. Incorporar FTS5 y fragmentación.
-5. Implementar exportación/restauración y borrado verificable.
-6. Añadir LearningProposal y feedback persistente.
-7. Incorporar cifrado de información sensible antes de permitir almacenarla.
+1. Validar la migración 1→2→3 y la importación en emulador.
+2. Probar en Galaxy A55 selección, copia, extracción, deduplicación y persistencia.
+3. Vincular fragmentos como evidencia de recuerdos.
+4. Añadir extracción de PDF/DOCX y OCR después de contar con pruebas específicas.
+5. Incorporar FTS5 y consultas por fuente/fragmento.
+6. Añadir eliminación de fuentes con limpieza de originales y fragmentos.
+7. Implementar exportación/restauración y cifrado sensible.
+8. Añadir LearningProposal y feedback persistente.
 
-### Todavía no implementado
-- OCR e importación general de archivos/conversaciones.
-- Embeddings y recuperación semántica.
-- Motor LLM local.
-- LearningProposal y feedback persistente.
-- Cifrado de campos sensibles.
-- Temporalidad bitemporal completa con cierre automático de intervalos históricos y tiempo válido editable por el usuario.
+### No implementado
+- PDF, DOCX, XLSX y OCR.
+- FTS5 y búsqueda semántica.
+- Embeddings y motor LLM local.
+- Flujo de UI para convertir fragmentos en evidencia.
+- Cifrado de campos sensibles y exportación/restauración.
 
-No declarar la fase completa hasta superar CI, pruebas de migración y prueba en dispositivo.
+No declarar la fase completa hasta superar CI, prueba de migración e instalación en el dispositivo objetivo.
