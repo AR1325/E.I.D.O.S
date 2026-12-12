@@ -40,9 +40,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ar1325.eidos.data.MemoryKnowledgeRepository
 import com.ar1325.eidos.data.MemoryRepository
+import com.ar1325.eidos.data.LearningProposalRepository
 import com.ar1325.eidos.data.SourceRepository
 import com.ar1325.eidos.data.local.EpistemicStatuses
 import com.ar1325.eidos.data.local.MemoryEntity
+import com.ar1325.eidos.data.local.LearningProposalEntity
+import com.ar1325.eidos.data.local.ProposalStatuses
 import com.ar1325.eidos.data.local.MemoryRelationshipEntity
 import com.ar1325.eidos.data.local.MemoryRevisionEntity
 import com.ar1325.eidos.data.local.MemoryTypes
@@ -57,7 +60,8 @@ import java.util.Date
 fun EidosApp(
     repository: MemoryRepository,
     knowledgeRepository: MemoryKnowledgeRepository,
-    sourceRepository: SourceRepository
+    sourceRepository: SourceRepository,
+    learningProposalRepository: LearningProposalRepository
 ) {
     var query by remember { mutableStateOf("") }
     var editorVisible by remember { mutableStateOf(false) }
@@ -65,6 +69,10 @@ fun EidosApp(
     var connectionsVisible by remember { mutableStateOf(false) }
     var editingMemory by remember { mutableStateOf<MemoryEntity?>(null) }
     var connectionError by remember { mutableStateOf<String?>(null) }
+    var learningVisible by remember { mutableStateOf(false) }
+    var correctionProposalId by remember { mutableStateOf<String?>(null) }
+    var correctionNote by remember { mutableStateOf("") }
+    var learningError by remember { mutableStateOf<String?>(null) }
 
     val revisionsFlow = remember(editingMemory?.id) {
         editingMemory?.let { repository.observeRevisions(it.id) }
@@ -82,6 +90,8 @@ fun EidosApp(
     val memories by memoriesFlow.collectAsState(initial = emptyList())
     val allMemoriesFlow = remember { repository.observeMemories("") }
     val allMemories by allMemoriesFlow.collectAsState(initial = emptyList())
+    val proposalsFlow = remember { learningProposalRepository.observe(ProposalStatuses.PENDING) }
+    val pendingProposals by proposalsFlow.collectAsState(initial = emptyList())
     val sourcesFlow = remember { sourceRepository.observeSources() }
     val sources by sourcesFlow.collectAsState(initial = emptyList())
     var sourceLibraryVisible by remember { mutableStateOf(false) }
@@ -159,6 +169,9 @@ fun EidosApp(
                         letterSpacing = MaterialTheme.typography.labelSmall.letterSpacing * 1.4f
                     )
                 }
+                TextButton(onClick = { learningVisible = true }) {
+                    Text("APRENDIZAJE · " + pendingProposals.size)
+                }
                 TextButton(onClick = { sourceLibraryVisible = true }) {
                     Text("FUENTES · " + sources.size)
                 }
@@ -235,6 +248,64 @@ fun EidosApp(
                 }
             }
         }
+    }
+
+
+    if (learningVisible) {
+        LearningProposalsDialog(
+            proposals = pendingProposals,
+            correctionProposalId = correctionProposalId,
+            correctionNote = correctionNote,
+            errorMessage = learningError,
+            onCorrectionNoteChange = { correctionNote = it },
+            onAccept = { proposal ->
+                scope.launch {
+                    try {
+                        learningProposalRepository.review(proposal.id, ProposalStatuses.ACCEPTED)
+                        learningError = null
+                    } catch (error: Exception) {
+                        learningError = error.message ?: "No se pudo aceptar la propuesta."
+                    }
+                }
+            },
+            onReject = { proposal ->
+                scope.launch {
+                    try {
+                        learningProposalRepository.review(proposal.id, ProposalStatuses.REJECTED)
+                        learningError = null
+                    } catch (error: Exception) {
+                        learningError = error.message ?: "No se pudo rechazar la propuesta."
+                    }
+                }
+            },
+            onStartCorrection = { proposal ->
+                correctionProposalId = proposal.id
+                correctionNote = ""
+                learningError = null
+            },
+            onConfirmCorrection = { proposal ->
+                scope.launch {
+                    try {
+                        learningProposalRepository.review(
+                            proposal.id,
+                            ProposalStatuses.CORRECTED,
+                            correctionNote
+                        )
+                        correctionProposalId = null
+                        correctionNote = ""
+                        learningError = null
+                    } catch (error: Exception) {
+                        learningError = error.message ?: "No se pudo guardar la corrección."
+                    }
+                }
+            },
+            onDismiss = {
+                learningVisible = false
+                correctionProposalId = null
+                correctionNote = ""
+                learningError = null
+            }
+        )
     }
 
     if (sourceLibraryVisible) {
@@ -385,6 +456,112 @@ fun EidosApp(
             )
         }
     }
+}
+
+
+@Composable
+private fun LearningProposalsDialog(
+    proposals: List<LearningProposalEntity>,
+    correctionProposalId: String?,
+    correctionNote: String,
+    errorMessage: String?,
+    onCorrectionNoteChange: (String) -> Unit,
+    onAccept: (LearningProposalEntity) -> Unit,
+    onReject: (LearningProposalEntity) -> Unit,
+    onStartCorrection: (LearningProposalEntity) -> Unit,
+    onConfirmCorrection: (LearningProposalEntity) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Aprendizaje asistido") },
+        text = {
+            Column(modifier = Modifier.heightIn(max = 480.dp)) {
+                Text(
+                    "EIDOS no incorpora estos hallazgos por su cuenta. Revisa cada propuesta.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.size(12.dp))
+                if (proposals.isEmpty()) {
+                    Text("No hay propuestas pendientes.")
+                } else {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(proposals, key = { it.id }) { proposal ->
+                            Card(
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surface
+                                )
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        proposal.proposedValue,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        proposal.rationale,
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    Text(
+                                        "Evidencia: " + proposal.evidenceSummary,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    proposal.confidence?.let {
+                                        Text(
+                                            "Confianza de extracción: " +
+                                                (it * 100).toInt() + "%",
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    }
+                                    if (correctionProposalId == proposal.id) {
+                                        OutlinedTextField(
+                                            value = correctionNote,
+                                            onValueChange = onCorrectionNoteChange,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            label = { Text("Describe la corrección") },
+                                            minLines = 2
+                                        )
+                                        TextButton(
+                                            onClick = { onConfirmCorrection(proposal) },
+                                            enabled = correctionNote.isNotBlank()
+                                        ) { Text("Guardar corrección") }
+                                    } else {
+                                        Row {
+                                            TextButton(onClick = { onAccept(proposal) }) {
+                                                Text("Aceptar")
+                                            }
+                                            TextButton(onClick = { onReject(proposal) }) {
+                                                Text("Rechazar")
+                                            }
+                                            TextButton(onClick = { onStartCorrection(proposal) }) {
+                                                Text("Corregir")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (errorMessage != null) {
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        errorMessage,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Cerrar") }
+        }
+    )
 }
 
 @Composable
