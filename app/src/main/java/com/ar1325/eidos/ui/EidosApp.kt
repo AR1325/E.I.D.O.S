@@ -155,10 +155,13 @@ fun EidosApp(
                 .padding(padding)
                 .padding(horizontal = 22.dp)
         ) {
-            Spacer(Modifier.size(28.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                EidosMark(modifier = Modifier.size(42.dp))
-                Spacer(Modifier.size(12.dp))
+            Spacer(Modifier.size(22.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                EidosMark(modifier = Modifier.size(38.dp))
+                Spacer(Modifier.size(11.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         "EIDOS",
@@ -167,17 +170,11 @@ fun EidosApp(
                         letterSpacing = MaterialTheme.typography.headlineMedium.letterSpacing
                     )
                     Text(
-                        "INTELLIGENCE APPLICATION",
+                        "MEMORIA PERSONAL",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.secondary,
-                        letterSpacing = MaterialTheme.typography.labelSmall.letterSpacing * 1.4f
+                        letterSpacing = MaterialTheme.typography.labelSmall.letterSpacing * 1.15f
                     )
-                }
-                TextButton(onClick = { learningVisible = true }) {
-                    Text("APRENDIZAJE · " + pendingProposals.size)
-                }
-                TextButton(onClick = { sourceLibraryVisible = true }) {
-                    Text("FUENTES · " + sources.size)
                 }
                 Surface(
                     shape = RoundedCornerShape(50),
@@ -185,32 +182,53 @@ fun EidosApp(
                 ) {
                     Text(
                         "LOCAL",
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
+            Spacer(Modifier.size(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    modifier = Modifier.weight(1f).clickable { learningVisible = true },
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surface
+                ) {
+                    Text(
+                        "APRENDIZAJE · " + pendingProposals.size,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 11.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1
+                    )
+                }
+                Surface(
+                    modifier = Modifier.weight(1f).clickable { sourceLibraryVisible = true },
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surface
+                ) {
+                    Text(
+                        "FUENTES · " + sources.size,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 11.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1
+                    )
+                }
+            }
 
-            Spacer(Modifier.size(26.dp))
+            Spacer(Modifier.size(28.dp))
             Text(
                 "Un lugar para conectar lo que importa.",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onBackground
             )
-            Spacer(Modifier.size(8.dp))
-            EidosNetworkField(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 104.dp, max = 132.dp)
-            )
-            Text(
-                "UN MAPA EN FORMACIÓN",
-                modifier = Modifier.padding(top = 2.dp, bottom = 12.dp),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.secondary,
-                letterSpacing = MaterialTheme.typography.labelSmall.letterSpacing * 1.5f
-            )
+            Spacer(Modifier.size(14.dp))
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
@@ -597,6 +615,7 @@ private fun MemoryCard(
         Column(modifier = Modifier.padding(17.dp)) {
             Text(
                 memory.title,
+                modifier = Modifier.fillMaxWidth(),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface
@@ -605,22 +624,41 @@ private fun MemoryCard(
                 Spacer(Modifier.size(7.dp))
                 Text(
                     memory.content,
+                    modifier = Modifier.fillMaxWidth(),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 3
+                    maxLines = 4
                 )
             }
-            Spacer(Modifier.size(12.dp))
-            Text(
-                DateFormat.getDateTimeInstance(
-                    DateFormat.MEDIUM,
-                    DateFormat.SHORT
-                ).format(Date(memory.updatedAt)) +
-                    "  ·  " + memory.memoryType.replace('_', ' ').uppercase() +
-                        "  ·  " + epistemicStatusLabel(memory.epistemicStatus),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.secondary
-            )
+            Spacer(Modifier.size(13.dp))
+            androidx.compose.foundation.layout.FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(
+                    DateFormat.getDateTimeInstance(
+                        DateFormat.MEDIUM,
+                        DateFormat.SHORT
+                    ).format(Date(memory.updatedAt)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                Text("·", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary)
+                Text(
+                    memory.memoryType.replace('_', ' ').uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                Text("·", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary)
+                Text(
+                    epistemicStatusLabel(memory.epistemicStatus),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
         }
     }
 }
