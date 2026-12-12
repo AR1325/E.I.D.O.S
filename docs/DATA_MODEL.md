@@ -38,5 +38,16 @@ Los originales viven en almacenamiento privado, no como grandes BLOBs de SQLite.
 ## Integridad
 Cada migración necesita versión, pruebas, preservación de datos, manejo de interrupción y posibilidad de reconstruir índices derivados.
 
-## Primer esquema físico
-Empezar solo con workspace, source, memory, memory_revision, memory_chunk y app_settings. Añadir conceptos, claims y relaciones cuando un flujo real los utilice. El resto es mapa de evolución, no obligación inmediata.
+## Primer esquema físico: Room v2
+La primera implementación física ya existe en Room:
+- `workspaces`: espacios de memoria.
+- `sources`: procedencia y metadatos de origen.
+- `memories`: proyección actual con UUID estable, tipo, estado epistémico, confianza de interpretación, origen, marcas temporales y sensibilidad.
+- `memory_revisions`: snapshots inmutables por creación y edición.
+- `memory_relationships`: enlaces tipados entre recuerdos, con estado.
+- `memory_evidence`: evidencia y localizadores vinculados a recuerdos y fuentes.
+- `app_settings`: configuración local versionable.
+
+La migración 1→2 conserva IDs, títulos, contenidos y fechas de los recuerdos existentes, genera UUIDs y crea una revisión inicial para cada registro. El borrado físico de un recuerdo elimina revisiones, relaciones y evidencias mediante claves foráneas en cascada; las fuentes quedan desvinculadas de forma segura.
+
+Este esquema es una primera base, no el modelo cognitivo completo. Aún faltan fragmentos, conceptos, afirmaciones, propuestas de aprendizaje, feedback, embeddings, FTS5 y herramientas de exportación/restauración.

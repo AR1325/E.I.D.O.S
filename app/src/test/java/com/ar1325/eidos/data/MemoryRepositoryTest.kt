@@ -2,83 +2,82 @@ package com.ar1325.eidos.data
 
 import com.ar1325.eidos.data.local.MemoryDao
 import com.ar1325.eidos.data.local.MemoryEntity
+import com.ar1325.eidos.data.local.MemoryRevisionDao
+import com.ar1325.eidos.data.local.MemoryRevisionEntity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MemoryRepositoryTest {
     @Test
-    fun saveTrimsFieldsAndCreatesMemory() = runBlocking {
+    fun saveTrimsFieldsAndCreatesFirstRevision() = runBlocking {
         val dao = FakeMemoryDao()
-        val repository = MemoryRepository(dao)
+        val revisions = FakeMemoryRevisionDao()
+        val repository = repository(dao, revisions)
 
-        repository.save(
-            id = null,
-            title = "  Una idea  ",
-            content = "  Texto de prueba  ",
-            createdAt = null
-        )
+        val id = repository.save(null, "  Una idea  ", "  Texto de prueba  ", null, "idea")
 
         val saved = dao.memories.value.single()
+        val revision = revisions.items.value.single()
+        assertEquals(id, saved.id)
         assertEquals("Una idea", saved.title)
         assertEquals("Texto de prueba", saved.content)
-        assertEquals(saved.updatedAt, saved.createdAt)
-        assertNotEquals(0L, saved.id)
+        assertEquals("idea", saved.memoryType)
+        assertEquals("asserted", saved.epistemicStatus)
+        assertEquals(saved.createdAt, saved.validFrom)
+        assertEquals(1, revision.revisionNumber)
+        assertEquals(saved.currentRevisionId, revision.revisionId)
+        assertEquals("user", revision.author)
     }
 
     @Test
-    fun saveUsesFallbackTitleWhenTitleIsBlank() = runBlocking {
+    fun blankTitleUsesFallback() = runBlocking {
         val dao = FakeMemoryDao()
-        val repository = MemoryRepository(dao)
+        val repository = repository(dao, FakeMemoryRevisionDao())
 
-        repository.save(
-            id = null,
-            title = "   ",
-            content = "Una observación",
-            createdAt = null
-        )
+        repository.save(null, "   ", "Una observación", null)
 
         assertEquals("Sin título", dao.memories.value.single().title)
     }
 
     @Test
-    fun updatePreservesCreationTimeAndChangesUpdatedTime() = runBlocking {
+    fun updatePreservesCreationTimeAndAppendsRevision() = runBlocking {
         val dao = FakeMemoryDao()
-        val repository = MemoryRepository(dao)
-        dao.insert(
-            MemoryEntity(
-                id = 7,
-                title = "Antes",
-                content = "",
-                createdAt = 100L,
-                updatedAt = 100L
-            )
-        )
+        val revisions = FakeMemoryRevisionDao()
+        val repository = repository(dao, revisions)
 
-        repository.save(
-            id = 7,
-            title = "Después",
-            content = "Actualizado",
-            createdAt = 100L
-        )
+        val id = repository.save(null, "Antes", "", 100L)
+        repository.save(id, "Después", "Actualizado", 100L)
 
         val saved = dao.memories.value.single()
+        val history = revisions.items.value
         assertEquals("Después", saved.title)
         assertEquals(100L, saved.createdAt)
-        assertNotEquals(100L, saved.updatedAt)
+        assertEquals(2, history.size)
+        assertEquals(setOf(1, 2), history.map { it.revisionNumber }.toSet())
+        assertNotEquals(
+            history.first { it.revisionNumber == 1 }.revisionId,
+            history.first { it.revisionNumber == 2 }.revisionId
+        )
+        assertEquals(
+            history.first { it.revisionNumber == 2 }.revisionId,
+            saved.currentRevisionId
+        )
     }
 
     @Test
-    fun observeMemoriesPassesTrimmedQueryToDao() {
+    fun observeMemoriesNormalizesSearchQuery() {
         val dao = FakeMemoryDao()
-        val repository = MemoryRepository(dao)
+        val repository = repository(dao, FakeMemoryRevisionDao())
 
-        repository.observeMemories("  contexto personal  ")
+        repository.observeMemories("  CONTEXTO Personal  ")
 
         assertEquals("contexto personal", dao.lastObservedQuery)
     }
@@ -86,19 +85,45 @@ class MemoryRepositoryTest {
     @Test
     fun deleteRemovesTheSelectedMemory() = runBlocking {
         val dao = FakeMemoryDao()
-        val repository = MemoryRepository(dao)
-        val memory = MemoryEntity(
-            id = 4,
-            title = "Para eliminar",
-            content = "Contenido",
-            createdAt = 100L,
-            updatedAt = 100L
-        )
-        dao.insert(memory)
+        val repository = repository(dao, FakeMemoryRevisionDao())
+        val id = repository.save(null, "Para eliminar", "Contenido", null)
+        val memory = dao.findById(id)!!
 
         repository.delete(memory)
 
         assertTrue(dao.memories.value.isEmpty())
+    }
+
+    @Test
+    fun unknownTypeFallsBackToNote() = runBlocking {
+        val dao = FakeMemoryDao()
+        val repository = repository(dao, FakeMemoryRevisionDao())
+
+        repository.save(null, "Una idea", "", null, "unknown")
+
+        assertEquals("note", dao.memories.value.single().memoryType)
+    }
+
+    @Test
+    fun everySavedMemoryHasACurrentRevision() = runBlocking {
+        val dao = FakeMemoryDao()
+        val revisions = FakeMemoryRevisionDao()
+        val repository = repository(dao, revisions)
+
+        repository.save(null, "Con historial", "", null)
+
+        val currentId = dao.memories.value.single().currentRevisionId
+        assertNotNull(currentId)
+        assertTrue(revisions.items.value.any { it.revisionId == currentId })
+    }
+
+    private fun repository(
+        dao: FakeMemoryDao,
+        revisions: FakeMemoryRevisionDao
+    ) = MemoryRepository(dao, revisions, DirectTransactionRunner)
+
+    private object DirectTransactionRunner : TransactionRunner {
+        override suspend fun <T> withTransaction(block: suspend () -> T): T = block()
     }
 
     private class FakeMemoryDao : MemoryDao {
@@ -111,6 +136,9 @@ class MemoryRepositoryTest {
             lastObservedQuery = query
             return memories.asStateFlow()
         }
+
+        override suspend fun findById(id: Long): MemoryEntity? =
+            memories.value.firstOrNull { it.id == id }
 
         override suspend fun insert(memory: MemoryEntity): Long {
             val id = if (memory.id == 0L) nextId++ else memory.id
@@ -126,6 +154,23 @@ class MemoryRepositoryTest {
 
         override suspend fun delete(memory: MemoryEntity) {
             memories.value = memories.value.filterNot { it.id == memory.id }
+        }
+    }
+
+    private class FakeMemoryRevisionDao : MemoryRevisionDao {
+        val items = MutableStateFlow<List<MemoryRevisionEntity>>(emptyList())
+
+        override fun observeRevisions(memoryId: Long): Flow<List<MemoryRevisionEntity>> =
+            items.asStateFlow().map { all ->
+                all.filter { it.memoryId == memoryId }.sortedByDescending { it.revisionNumber }
+            }
+
+        override suspend fun nextRevisionNumber(memoryId: Long): Int =
+            (items.value.filter { it.memoryId == memoryId }
+                .maxOfOrNull { it.revisionNumber } ?: 0) + 1
+
+        override suspend fun insert(revision: MemoryRevisionEntity) {
+            items.value = items.value + revision
         }
     }
 }

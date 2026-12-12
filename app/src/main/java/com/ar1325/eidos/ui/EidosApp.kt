@@ -15,6 +15,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -35,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ar1325.eidos.data.MemoryRepository
 import com.ar1325.eidos.data.local.MemoryEntity
+import com.ar1325.eidos.data.local.MemoryTypes
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
@@ -163,13 +166,14 @@ fun EidosApp(repository: MemoryRepository) {
         MemoryEditorDialog(
             memory = editingMemory,
             onDismiss = { editorVisible = false },
-            onSave = { title, content ->
+            onSave = { title, content, memoryType ->
                 scope.launch {
                     repository.save(
                         id = editingMemory?.id,
                         title = title,
                         content = content,
-                        createdAt = editingMemory?.createdAt
+                        createdAt = editingMemory?.createdAt,
+                        memoryType = memoryType
                     )
                     editorVisible = false
                 }
@@ -221,7 +225,8 @@ private fun MemoryCard(
                 DateFormat.getDateTimeInstance(
                     DateFormat.MEDIUM,
                     DateFormat.SHORT
-                ).format(Date(memory.updatedAt)),
+                ).format(Date(memory.updatedAt)) +
+                    "  ·  " + memory.memoryType.replace('_', ' ').uppercase(),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.secondary
             )
@@ -257,11 +262,15 @@ private fun EmptyMemoryState(
 private fun MemoryEditorDialog(
     memory: MemoryEntity?,
     onDismiss: () -> Unit,
-    onSave: (String, String) -> Unit,
+    onSave: (String, String, String) -> Unit,
     onDelete: (() -> Unit)?
 ) {
     var title by remember(memory?.id) { mutableStateOf(memory?.title.orEmpty()) }
     var content by remember(memory?.id) { mutableStateOf(memory?.content.orEmpty()) }
+    var selectedType by remember(memory?.id) {
+        mutableStateOf(memory?.memoryType ?: MemoryTypes.NOTE)
+    }
+    var typeMenuExpanded by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -277,6 +286,32 @@ private fun MemoryEditorDialog(
                     singleLine = true,
                     label = { Text("Título") }
                 )
+                TextButton(onClick = { typeMenuExpanded = true }) {
+                    Text("Tipo · " + selectedType.replace('_', ' ').uppercase())
+                }
+                DropdownMenu(
+                    expanded = typeMenuExpanded,
+                    onDismissRequest = { typeMenuExpanded = false }
+                ) {
+                    listOf(
+                        MemoryTypes.NOTE,
+                        MemoryTypes.IDEA,
+                        MemoryTypes.EXPERIENCE,
+                        MemoryTypes.DECISION,
+                        MemoryTypes.OBSERVATION,
+                        MemoryTypes.KNOWLEDGE,
+                        MemoryTypes.PROJECT_CONTEXT,
+                        MemoryTypes.PREFERENCE
+                    ).forEach { type ->
+                        DropdownMenuItem(
+                            text = { Text(type.replace('_', ' ').uppercase()) },
+                            onClick = {
+                                selectedType = type
+                                typeMenuExpanded = false
+                            }
+                        )
+                    }
+                }
                 OutlinedTextField(
                     value = content,
                     onValueChange = { content = it },
@@ -289,7 +324,7 @@ private fun MemoryEditorDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(title, content) },
+                onClick = { onSave(title, content, selectedType) },
                 enabled = title.isNotBlank() || content.isNotBlank()
             ) {
                 Text("Guardar")

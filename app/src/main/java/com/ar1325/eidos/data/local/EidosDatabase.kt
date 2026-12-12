@@ -2,12 +2,169 @@ package com.ar1325.eidos.data.local
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import java.util.Locale
+import java.util.UUID
 
 @Database(
-    entities = [MemoryEntity::class],
-    version = 1,
+    entities = [
+        WorkspaceEntity::class,
+        SourceEntity::class,
+        MemoryEntity::class,
+        MemoryRevisionEntity::class,
+        MemoryRelationshipEntity::class,
+        MemoryEvidenceEntity::class,
+        AppSettingEntity::class
+    ],
+    version = 2,
     exportSchema = true
 )
 abstract class EidosDatabase : RoomDatabase() {
     abstract fun memoryDao(): MemoryDao
+    abstract fun sourceDao(): SourceDao
+    abstract fun memoryRevisionDao(): MemoryRevisionDao
+    abstract fun memoryRelationshipDao(): MemoryRelationshipDao
+    abstract fun memoryEvidenceDao(): MemoryEvidenceDao
+    abstract fun appSettingDao(): AppSettingDao
+
+    companion object {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                val now = System.currentTimeMillis()
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS workspaces (" +
+                        "id TEXT NOT NULL, name TEXT NOT NULL, " +
+                        "createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, PRIMARY KEY(id))"
+                )
+                database.execSQL(
+                    "INSERT OR IGNORE INTO workspaces (id, name, createdAt, updatedAt) " +
+                        "VALUES ('default', 'Personal', ?, ?)",
+                    arrayOf(now, now)
+                )
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS sources (" +
+                        "id TEXT NOT NULL, sourceType TEXT NOT NULL, displayName TEXT NOT NULL, " +
+                        "originalUri TEXT, mimeType TEXT, sizeBytes INTEGER, sha256 TEXT, " +
+                        "capturedAt INTEGER, createdAt INTEGER NOT NULL, PRIMARY KEY(id))"
+                )
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_sources_createdAt ON sources(createdAt)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS index_sources_sha256 ON sources(sha256)")
+
+                database.execSQL("DROP INDEX IF EXISTS index_memories_updatedAt")
+                database.execSQL("ALTER TABLE memories RENAME TO memories_legacy")
+                database.execSQL(
+                    "CREATE TABLE memories (" +
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, uuid TEXT NOT NULL, " +
+                        "workspaceId TEXT NOT NULL, memoryType TEXT NOT NULL, title TEXT NOT NULL, " +
+                        "content TEXT NOT NULL, normalizedContent TEXT NOT NULL, sourceId TEXT, " +
+                        "epistemicStatus TEXT NOT NULL, interpretationConfidence REAL, " +
+                        "createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, recordedAt INTEGER NOT NULL, " +
+                        "validFrom INTEGER NOT NULL, validTo INTEGER, currentRevisionId TEXT, " +
+                        "deletedAt INTEGER, sensitive INTEGER NOT NULL, " +
+                        "FOREIGN KEY(workspaceId) REFERENCES workspaces(id) " +
+                        "ON UPDATE NO ACTION ON DELETE RESTRICT, " +
+                        "FOREIGN KEY(sourceId) REFERENCES sources(id) " +
+                        "ON UPDATE NO ACTION ON DELETE SET NULL)"
+                )
+                database.execSQL(
+                    "CREATE TABLE memory_revisions (" +
+                        "revisionId TEXT NOT NULL, memoryId INTEGER NOT NULL, revisionNumber INTEGER NOT NULL, " +
+                        "title TEXT NOT NULL, content TEXT NOT NULL, author TEXT NOT NULL, reason TEXT, " +
+                        "recordedAt INTEGER NOT NULL, validFrom INTEGER NOT NULL, validTo INTEGER, " +
+                        "epistemicStatus TEXT NOT NULL, interpretationConfidence REAL, PRIMARY KEY(revisionId), " +
+                        "FOREIGN KEY(memoryId) REFERENCES memories(id) ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                database.execSQL(
+                    "CREATE UNIQUE INDEX index_memory_revisions_memoryId_revisionNumber " +
+                        "ON memory_revisions(memoryId, revisionNumber)"
+                )
+                database.execSQL(
+                    "CREATE INDEX index_memory_revisions_recordedAt ON memory_revisions(recordedAt)"
+                )
+
+                database.execSQL("CREATE INDEX index_memories_updatedAt ON memories(updatedAt)")
+                database.execSQL("CREATE UNIQUE INDEX index_memories_uuid ON memories(uuid)")
+                database.execSQL("CREATE INDEX index_memories_workspaceId ON memories(workspaceId)")
+                database.execSQL("CREATE INDEX index_memories_sourceId ON memories(sourceId)")
+                database.execSQL("CREATE INDEX index_memories_currentRevisionId ON memories(currentRevisionId)")
+                database.execSQL("CREATE INDEX index_memories_deletedAt ON memories(deletedAt)")
+
+                database.query(
+                    "SELECT id, title, content, createdAt, updatedAt FROM memories_legacy"
+                ).use { cursor ->
+                    val idColumn = cursor.getColumnIndexOrThrow("id")
+                    val titleColumn = cursor.getColumnIndexOrThrow("title")
+                    val contentColumn = cursor.getColumnIndexOrThrow("content")
+                    val createdColumn = cursor.getColumnIndexOrThrow("createdAt")
+                    val updatedColumn = cursor.getColumnIndexOrThrow("updatedAt")
+
+                    while (cursor.moveToNext()) {
+                        val memoryId = cursor.getLong(idColumn)
+                        val title = cursor.getString(titleColumn) ?: "Sin título"
+                        val content = cursor.getString(contentColumn) ?: ""
+                        val createdAt = cursor.getLong(createdColumn)
+                        val updatedAt = cursor.getLong(updatedColumn)
+                        val uuid = UUID.randomUUID().toString()
+                        val revisionId = UUID.randomUUID().toString()
+                        val normalized = (title + "\n" + content).trim().lowercase(Locale.ROOT)
+
+                        database.execSQL(
+                            "INSERT INTO memories (" +
+                                "id, uuid, workspaceId, memoryType, title, content, normalizedContent, " +
+                                "sourceId, epistemicStatus, interpretationConfidence, createdAt, updatedAt, " +
+                                "recordedAt, validFrom, validTo, currentRevisionId, deletedAt, sensitive" +
+                                ") VALUES (?, ?, 'default', 'note', ?, ?, ?, NULL, 'asserted', NULL, ?, ?, ?, ?, NULL, ?, NULL, 0)",
+                            arrayOf(
+                                memoryId, uuid, title, content, normalized,
+                                createdAt, updatedAt, updatedAt, createdAt, revisionId
+                            )
+                        )
+                        database.execSQL(
+                            "INSERT INTO memory_revisions (" +
+                                "revisionId, memoryId, revisionNumber, title, content, author, reason, " +
+                                "recordedAt, validFrom, validTo, epistemicStatus, interpretationConfidence" +
+                                ") VALUES (?, ?, 1, ?, ?, 'user', 'Migración inicial', ?, ?, NULL, 'asserted', NULL)",
+                            arrayOf(revisionId, memoryId, title, content, updatedAt, createdAt)
+                        )
+                    }
+                }
+                database.execSQL("DROP TABLE memories_legacy")
+
+                database.execSQL(
+                    "CREATE TABLE memory_relationships (" +
+                        "id TEXT NOT NULL, fromMemoryId INTEGER NOT NULL, toMemoryId INTEGER NOT NULL, " +
+                        "relationshipType TEXT NOT NULL, status TEXT NOT NULL, createdBy TEXT NOT NULL, " +
+                        "createdAt INTEGER NOT NULL, note TEXT, PRIMARY KEY(id), " +
+                        "FOREIGN KEY(fromMemoryId) REFERENCES memories(id) ON UPDATE NO ACTION ON DELETE CASCADE, " +
+                        "FOREIGN KEY(toMemoryId) REFERENCES memories(id) ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                database.execSQL(
+                    "CREATE UNIQUE INDEX index_memory_relationships_fromMemoryId_toMemoryId_relationshipType " +
+                        "ON memory_relationships(fromMemoryId, toMemoryId, relationshipType)"
+                )
+                database.execSQL(
+                    "CREATE INDEX index_memory_relationships_toMemoryId ON memory_relationships(toMemoryId)"
+                )
+                database.execSQL(
+                    "CREATE INDEX index_memory_relationships_status ON memory_relationships(status)"
+                )
+
+                database.execSQL(
+                    "CREATE TABLE memory_evidence (" +
+                        "id TEXT NOT NULL, memoryId INTEGER NOT NULL, sourceId TEXT, evidenceType TEXT NOT NULL, " +
+                        "locator TEXT, excerpt TEXT, note TEXT, epistemicStatus TEXT NOT NULL, " +
+                        "createdAt INTEGER NOT NULL, PRIMARY KEY(id), " +
+                        "FOREIGN KEY(memoryId) REFERENCES memories(id) ON UPDATE NO ACTION ON DELETE CASCADE, " +
+                        "FOREIGN KEY(sourceId) REFERENCES sources(id) ON UPDATE NO ACTION ON DELETE SET NULL)"
+                )
+                database.execSQL("CREATE INDEX index_memory_evidence_memoryId ON memory_evidence(memoryId)")
+                database.execSQL("CREATE INDEX index_memory_evidence_sourceId ON memory_evidence(sourceId)")
+                database.execSQL(
+                    "CREATE TABLE app_settings (" +
+                        "key TEXT NOT NULL, value TEXT NOT NULL, updatedAt INTEGER NOT NULL, PRIMARY KEY(key))"
+                )
+            }
+        }
+    }
 }

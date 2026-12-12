@@ -1,47 +1,53 @@
 # Estado de implementación
 
-## Iteración Android Foundation
+## Android Foundation + Cognitive Memory Core
 
 **Rama:** `feature/android-foundation`  
-**Estado:** scaffold de código creado; wrapper y CI configurados. La validación final del commit actual está pendiente y todavía no hay prueba en dispositivo.
+**Versión de app:** `0.2.0-alpha02`  
+**Estado:** modelo de memoria v2 implementado en código; CI pendiente para el commit actual y pruebas en dispositivo pendientes.
 
-### Incluido
-- Proyecto Gradle Kotlin DSL con catálogo central de versiones.
-- Android app module con Kotlin, Jetpack Compose y Material 3.
-- Persistencia local Room/SQLite.
-- Entidad inicial `MemoryEntity`, DAO y repositorio.
-- Pantalla inicial EIDOS en tema oscuro neutral.
-- Crear, editar, eliminar y buscar recuerdos localmente.
-- Manifiesto sin permiso INTERNET y con backups automáticos desactivados.
+### Implementado
+- Kotlin, Jetpack Compose y Material 3.
+- Room/SQLite como persistencia local.
+- Gradle Wrapper oficial 9.6.0, scripts Unix/Windows y JAR.
+- Workflow CI con pruebas, build debug y subida del APK durante 14 días.
+- Memorias con UUID estable y clave interna compatible con registros existentes.
+- Tipos de memoria: note, idea, experience, decision, observation, knowledge, project_context y preference.
+- Estados epistémicos: asserted, observed, inferred, verified, hypothesis, disputed y retracted.
+- Temporalidad registrada: recordedAt, validFrom y validTo.
+- Procedencia mediante workspace y source.
+- Confianza de interpretación separada del estado epistémico.
+- Revisiones numeradas que conservan snapshots en cada creación y edición.
+- Relaciones tipadas con estados de aprobación.
+- Evidencia vinculada a memorias y fuentes.
+- Borrado físico con cascada de revisiones, relaciones y evidencias.
+- Selector de tipo en el editor.
+- Pruebas unitarias de creación, normalización, tipos, historial, búsqueda y borrado.
 
-### Versiones de herramientas fijadas
+### Migración
+La migración Room 1→2 reconstruye la tabla de recuerdos conservando los registros previos, genera UUIDs y crea una revisión inicial por recuerdo. La base nueva crea el workspace personal por defecto.
+
+### Toolchain
 - Android Gradle Plugin 9.4.0.
 - Gradle 9.6.0.
-- Kotlin 2.5.0.
-- KSP 2.3.15.
+- Kotlin 2.5.0 / KSP 2.3.15.
 - Compose BOM 2026.12.00.
 - Room 2.8.5.
-- JDK 17 y Android SDK 37.
+- JDK 17 / compileSdk 37.2 / minSdk 26.
 
-Las versiones se fijaron consultando las tablas oficiales de compatibilidad y versiones disponibles al crear esta iteración. Deben sincronizarse y compilarse en Android Studio antes de considerarse validadas.
+### Pendiente de validación
+1. Confirmar CI verde para el commit que añade Room v2 y la migración.
+2. Añadir pruebas instrumentadas de migración con una base v1 real.
+3. Instalar en Galaxy A55 y probar captura, edición, historial, búsqueda, borrado y persistencia tras reinicio.
+4. Añadir UI para consultar el historial y revisar relaciones/evidencias.
+5. Incorporar FTS5, fragmentación, exportación/restauración y propuesta de aprendizaje.
 
-### Verificación añadida
-- Pruebas unitarias del repositorio para creación y actualización de recuerdos.
-- Gradle Wrapper oficial 9.6.0 (scripts Unix/Windows y JAR).
-- GitHub Actions para ejecutar pruebas y `assembleDebug` mediante `./gradlew` en cada PR hacia `main` y pushes a `main`; publica el APK debug como artefacto.
+### Todavía no implementado
+- OCR, importación general de archivos y procesamiento de conversaciones.
+- Embeddings y recuperación semántica.
+- Motor LLM local.
+- LearningProposal y feedback persistente.
+- Cifrado de campos sensibles.
+- Temporalidad bitemporal completa con cierre automático de intervalos históricos.
 
-### Pendiente antes de cerrar esta iteración
-1. Confirmar que la CI del commit actual termina correctamente y que publica el APK debug.
-2. Instalar el APK en Galaxy A55.
-3. Probar captura, edición, búsqueda, borrado y persistencia tras forzar cierre.
-4. Añadir pruebas de Room y migración inicial.
-5. Revisar accesibilidad, teclado, insets y estados vacíos.
-
-### Limitaciones conocidas
-- No hay inferencia, embeddings ni OCR.
-- No hay importación de archivos.
-- No hay exportación/restauración.
-- No se ha implementado todavía el modelo de memoria completo, la temporalidad bitemporal ni las propuestas de aprendizaje.
-- La búsqueda actual usa LIKE y es una base temporal; FTS5 se incorporará en la siguiente iteración de persistencia.
-
-No declarar esta fase completa hasta superar las pruebas en dispositivo.
+No declarar la fase completa hasta superar CI, pruebas de migración y prueba en dispositivo.

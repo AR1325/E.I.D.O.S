@@ -2,7 +2,10 @@ package com.ar1325.eidos
 
 import android.app.Application
 import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.ar1325.eidos.data.MemoryRepository
+import com.ar1325.eidos.data.RoomTransactionRunner
 import com.ar1325.eidos.data.local.EidosDatabase
 
 class EidosApplication : Application() {
@@ -15,7 +18,24 @@ class EidosApplication : Application() {
             applicationContext,
             EidosDatabase::class.java,
             "eidos-memory.db"
-        ).build()
-        memoryRepository = MemoryRepository(database.memoryDao())
+        )
+            .addMigrations(EidosDatabase.MIGRATION_1_2)
+            .addCallback(object : RoomDatabase.Callback() {
+                override fun onCreate(db: SupportSQLiteDatabase) {
+                    val now = System.currentTimeMillis()
+                    db.execSQL(
+                        "INSERT INTO workspaces (id, name, createdAt, updatedAt) " +
+                            "VALUES ('default', 'Personal', ?, ?)",
+                        arrayOf(now, now)
+                    )
+                }
+            })
+            .build()
+
+        memoryRepository = MemoryRepository(
+            dao = database.memoryDao(),
+            revisionDao = database.memoryRevisionDao(),
+            transactionRunner = RoomTransactionRunner(database)
+        )
     }
 }

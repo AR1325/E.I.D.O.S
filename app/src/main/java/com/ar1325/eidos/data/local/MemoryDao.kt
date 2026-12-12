@@ -13,13 +13,17 @@ interface MemoryDao {
     @Query(
         """
         SELECT * FROM memories
-        WHERE (:query = '' OR title LIKE '%' || :query || '%' OR content LIKE '%' || :query || '%')
+        WHERE deletedAt IS NULL
+          AND (:query = '' OR normalizedContent LIKE '%' || :query || '%')
         ORDER BY updatedAt DESC
         """
     )
     fun observeMemories(query: String): Flow<List<MemoryEntity>>
 
-    @Insert(onConflict = OnConflictStrategy.ABORT)
+    @Query("SELECT * FROM memories WHERE id = :id AND deletedAt IS NULL LIMIT 1")
+    suspend fun findById(id: Long): MemoryEntity?
+
+    @Insert
     suspend fun insert(memory: MemoryEntity): Long
 
     @Update
@@ -27,4 +31,62 @@ interface MemoryDao {
 
     @Delete
     suspend fun delete(memory: MemoryEntity)
+}
+
+@Dao
+interface SourceDao {
+    @Query("SELECT * FROM sources ORDER BY createdAt DESC")
+    fun observeSources(): Flow<List<SourceEntity>>
+
+    @Query("SELECT * FROM sources WHERE id = :id LIMIT 1")
+    suspend fun findById(id: String): SourceEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(source: SourceEntity)
+}
+
+@Dao
+interface MemoryRevisionDao {
+    @Query("SELECT * FROM memory_revisions WHERE memoryId = :memoryId ORDER BY revisionNumber DESC")
+    fun observeRevisions(memoryId: Long): Flow<List<MemoryRevisionEntity>>
+
+    @Query("SELECT COALESCE(MAX(revisionNumber), 0) + 1 FROM memory_revisions WHERE memoryId = :memoryId")
+    suspend fun nextRevisionNumber(memoryId: Long): Int
+
+    @Insert
+    suspend fun insert(revision: MemoryRevisionEntity)
+}
+
+@Dao
+interface MemoryRelationshipDao {
+    @Query(
+        "SELECT * FROM memory_relationships " +
+            "WHERE fromMemoryId = :memoryId OR toMemoryId = :memoryId " +
+            "ORDER BY createdAt DESC"
+    )
+    fun observeForMemory(memoryId: Long): Flow<List<MemoryRelationshipEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(relationship: MemoryRelationshipEntity)
+
+    @Query("UPDATE memory_relationships SET status = :status WHERE id = :relationshipId")
+    suspend fun updateStatus(relationshipId: String, status: String)
+}
+
+@Dao
+interface MemoryEvidenceDao {
+    @Query("SELECT * FROM memory_evidence WHERE memoryId = :memoryId ORDER BY createdAt DESC")
+    fun observeForMemory(memoryId: Long): Flow<List<MemoryEvidenceEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(evidence: MemoryEvidenceEntity)
+}
+
+@Dao
+interface AppSettingDao {
+    @Query("SELECT * FROM app_settings WHERE key = :key LIMIT 1")
+    suspend fun findByKey(key: String): AppSettingEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun put(setting: AppSettingEntity)
 }

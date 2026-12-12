@@ -45,3 +45,8 @@ Primero una aplicación offline que capture, persista y recupere texto con proce
 ## ADR-011: licencia del repositorio
 **Estado:** pendiente.  
 No añadir una licencia hasta que el propietario decida expresamente. Las licencias de dependencias y modelos se revisan por separado.
+
+
+## ADR-012: memoria versionada y procedencia
+**Estado:** aceptada e implementada inicialmente en Room v2.  
+Cada memoria mantiene UUID estable, tipo, estado epistémico, procedencia y marcas temporales. Cada creación o edición genera una revisión numerada con snapshot, autor y motivo. Las relaciones y evidencias se almacenan como tablas tipadas. La migración 1→2 preserva registros anteriores y crea una revisión inicial por registro. El historial no se sobrescribe; restauración y vista de versiones se completarán en iteraciones posteriores.

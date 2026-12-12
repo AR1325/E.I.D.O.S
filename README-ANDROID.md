@@ -1,6 +1,6 @@
 # EIDOS Android
 
-Primera base funcional de Android. Esta iteración implementa captura, edición, eliminación y búsqueda local de recuerdos con Room. No requiere Internet, cuenta, API ni modelo generativo.
+Base Android local de EIDOS. Incluye captura, edición, eliminación y búsqueda, tipos de memoria y revisiones históricas con Room. No requiere Internet, cuenta, API ni modelo generativo.
 
 ## Requisitos de desarrollo
 - Android Studio compatible con Android Gradle Plugin 9.4.0.
@@ -26,7 +26,11 @@ En Windows usa `gradlew.bat` con los mismos argumentos.
 ## Primera entrega
 - Captura de recuerdos con título y contenido.
 - Edición y eliminación.
-- Búsqueda textual por título y contenido.
+- Búsqueda textual normalizada por título y contenido.
+- Tipos de memoria con selector en el editor.
+- Historial de revisiones inmutable para creación y ediciones.
+- Estado epistémico y campos temporales.
+- Tablas locales para fuentes, evidencia, relaciones y ajustes.
 - Orden por última actualización.
 - Tema oscuro neutral.
 - Persistencia local con Room.
@@ -35,7 +39,7 @@ En Windows usa `gradlew.bat` con los mismos argumentos.
 - No hay todavía exportación ni restauración.
 - No se ha integrado inferencia ni embeddings.
 - No se ha implementado todavía la política de memoria completa ni borrado criptográfico.
-- El esquema Room está en versión inicial y necesitará migraciones antes de distribuir datos de producción.
+- El esquema Room v2 ya incluye migración desde la versión inicial. La migración aún necesita pruebas instrumentadas con una base real antes de usar datos importantes.
 - Este scaffold aún debe compilarse y probarse en un entorno Android real.
 
 ## Verificación
