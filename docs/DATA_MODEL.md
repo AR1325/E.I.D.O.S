@@ -48,6 +48,6 @@ La primera implementación física ya existe en Room:
 - `memory_evidence`: evidencia y localizadores vinculados a recuerdos y fuentes.
 - `app_settings`: configuración local versionable.
 
-La migración 1→2 conserva IDs, títulos, contenidos y fechas de los recuerdos existentes, genera UUIDs y crea una revisión inicial para cada registro. El borrado físico de un recuerdo elimina revisiones, relaciones y evidencias mediante claves foráneas en cascada; las fuentes quedan desvinculadas de forma segura.
+La migración 1→2 conserva IDs, títulos, contenidos y fechas de los recuerdos existentes, genera UUIDs y crea una revisión inicial para cada registro. Cada edición posterior añade una revisión; el repositorio de conocimiento valida los extremos de las relaciones y las fuentes de evidencia antes de persistirlas. Las relaciones sugeridas permanecen propuestas hasta su revisión. El borrado físico de un recuerdo elimina revisiones, relaciones y evidencias mediante claves foráneas en cascada; las fuentes quedan desvinculadas de forma segura.
 
 Este esquema es una primera base, no el modelo cognitivo completo. Aún faltan fragmentos, conceptos, afirmaciones, propuestas de aprendizaje, feedback, embeddings, FTS5 y herramientas de exportación/restauración.

@@ -1,0 +1,91 @@
+package com.ar1325.eidos.data.local
+
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class MemoryMigrationTest {
+    @Test
+    fun migrationPreservesLegacyMemoriesAndCreatesInitialRevisions() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val databaseName = "eidos-migration-test.db"
+        context.deleteDatabase(databaseName)
+
+        LegacyV1Database(context, databaseName).writableDatabase.close()
+
+        val database = Room.databaseBuilder(
+            context,
+            EidosDatabase::class.java,
+            databaseName
+        )
+            .addMigrations(EidosDatabase.MIGRATION_1_2)
+            .allowMainThreadQueries()
+            .build()
+
+        try {
+            val first = database.memoryDao().findById(7L)
+            val second = database.memoryDao().findById(8L)
+
+            assertNotNull(first)
+            assertNotNull(second)
+            assertEquals("Migración", first?.title)
+            assertEquals("Contenido que debe conservarse", first?.content)
+            assertEquals(100L, first?.createdAt)
+            assertEquals(200L, first?.updatedAt)
+            assertEquals(200L, first?.recordedAt)
+            assertEquals("default", first?.workspaceId)
+            assertTrue(first?.uuid?.isNotBlank() == true)
+            assertNotNull(first?.currentRevisionId)
+
+            val revisions = database.memoryRevisionDao()
+                .observeRevisions(7L)
+                .first()
+            assertEquals(1, revisions.size)
+            assertEquals("Migración inicial", revisions.single().reason)
+            assertEquals(first?.currentRevisionId, revisions.single().revisionId)
+            assertEquals(first?.title, revisions.single().title)
+            assertEquals(first?.content, revisions.single().content)
+        } finally {
+            database.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    private class LegacyV1Database(
+        context: Context,
+        name: String
+    ) : SQLiteOpenHelper(context, name, null, 1) {
+        override fun onCreate(database: SQLiteDatabase) {
+            database.execSQL(
+                "CREATE TABLE memories (" +
+                    "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "title TEXT NOT NULL, content TEXT NOT NULL, " +
+                    "createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL)"
+            )
+            database.execSQL(
+                "CREATE INDEX index_memories_updatedAt ON memories(updatedAt)"
+            )
+            database.execSQL(
+                "INSERT INTO memories (id, title, content, createdAt, updatedAt) " +
+                    "VALUES (7, 'Migración', 'Contenido que debe conservarse', 100, 200)"
+            )
+            database.execSQL(
+                "INSERT INTO memories (id, title, content, createdAt, updatedAt) " +
+                    "VALUES (8, 'Segundo', 'Otro registro', 300, 400)"
+            )
+        }
+
+        override fun onUpgrade(database: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    }
+}
