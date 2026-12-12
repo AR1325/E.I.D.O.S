@@ -59,5 +59,5 @@ Los umbrales numéricos se definirán tras obtener una línea base real del disp
 
 ## Resultado
 Guardar cada ejecución como informe versionado con modelo, runtime, configuración, fecha, métricas y observaciones. No guardar prompts personales en informes compartidos.
-\nLa licencia del modelo debe registrarse junto a la versión y el hash. No incluir pesos en el repositorio. La licencia del motor llama.cpp no concede derechos sobre los pesos del modelo.\n
+
 La licencia del modelo debe registrarse junto a la versión y el hash. No incluir pesos en el repositorio. La licencia del motor llama.cpp no concede derechos sobre los pesos del modelo.
