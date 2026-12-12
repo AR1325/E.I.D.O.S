@@ -219,7 +219,7 @@ fun MemoryConnectionsDialog(
                 enabled = selectedTargetId != null && !alreadyExists,
                 onClick = {
                     val targetId = selectedTargetId ?: return@TextButton
-                    onAddRelationship(targetId, selectedType, note.ifBlank { null })
+                    onAddRelationship(targetId, selectedType, note.takeIf { it.isNotBlank() })
                     note = ""
                     selectedTargetId = null
                 }
