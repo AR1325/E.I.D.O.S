@@ -1,5 +1,6 @@
 package com.ar1325.eidos.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,6 +32,7 @@ fun SourceLibraryDialog(
     statusMessage: String?,
     errorMessage: String?,
     onImport: () -> Unit,
+    onOpenSource: (SourceEntity) -> Unit,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
@@ -40,7 +42,7 @@ fun SourceLibraryDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     "Los documentos se copian al almacenamiento privado de EIDOS. " +
-                        "Su contenido se divide en fragmentos vinculados a la fuente original.",
+                        "Toca una fuente para revisar sus fragmentos y vincularlos a recuerdos.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -68,7 +70,9 @@ fun SourceLibraryDialog(
                     ) {
                         items(sources, key = { it.id }) { source ->
                             Card(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onOpenSource(source) },
                                 shape = RoundedCornerShape(14.dp),
                                 colors = CardDefaults.cardColors(
                                     containerColor = MaterialTheme.colorScheme.surface

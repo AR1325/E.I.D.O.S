@@ -46,6 +46,8 @@ import com.ar1325.eidos.data.local.MemoryEntity
 import com.ar1325.eidos.data.local.MemoryRelationshipEntity
 import com.ar1325.eidos.data.local.MemoryRevisionEntity
 import com.ar1325.eidos.data.local.MemoryTypes
+import com.ar1325.eidos.data.local.SourceChunkEntity
+import com.ar1325.eidos.data.local.SourceEntity
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import java.text.DateFormat
@@ -83,6 +85,15 @@ fun EidosApp(
     val sourcesFlow = remember { sourceRepository.observeSources() }
     val sources by sourcesFlow.collectAsState(initial = emptyList())
     var sourceLibraryVisible by remember { mutableStateOf(false) }
+    var selectedSource by remember { mutableStateOf<SourceEntity?>(null) }
+    var sourceEvidenceMessage by remember { mutableStateOf<String?>(null) }
+    var sourceEvidenceError by remember { mutableStateOf<String?>(null) }
+    val sourceChunksFlow = remember(selectedSource?.id) {
+        selectedSource?.let { sourceRepository.observeChunks(it.id) }
+    }
+    val sourceChunks by (
+        sourceChunksFlow ?: flowOf<List<SourceChunkEntity>>(emptyList())
+    ).collectAsState(initial = emptyList())
     var sourceImporting by remember { mutableStateOf(false) }
     var sourceStatusMessage by remember { mutableStateOf<String?>(null) }
     var sourceErrorMessage by remember { mutableStateOf<String?>(null) }
@@ -243,7 +254,44 @@ fun EidosApp(
                     )
                 )
             },
+            onOpenSource = { source ->
+                sourceLibraryVisible = false
+                selectedSource = source
+                sourceEvidenceMessage = null
+                sourceEvidenceError = null
+            },
             onDismiss = { sourceLibraryVisible = false }
+        )
+    }
+
+    selectedSource?.let { currentSource ->
+        SourceDetailsDialog(
+            source = currentSource,
+            chunks = sourceChunks,
+            memories = allMemories,
+            statusMessage = sourceEvidenceMessage,
+            errorMessage = sourceEvidenceError,
+            onAttachEvidence = { memoryId, chunk ->
+                scope.launch {
+                    try {
+                        knowledgeRepository.addEvidence(
+                            memoryId = memoryId,
+                            sourceId = currentSource.id,
+                            evidenceType = "source_chunk",
+                            locator = "characters:" + chunk.charStart + "-" + chunk.charEnd,
+                            excerpt = chunk.content,
+                            note = "Fragmento importado de " + currentSource.displayName,
+                            epistemicStatus = EpistemicStatuses.OBSERVED
+                        )
+                        sourceEvidenceMessage = "Fragmento " + (chunk.chunkIndex + 1) +
+                            " vinculado como evidencia."
+                        sourceEvidenceError = null
+                    } catch (error: Exception) {
+                        sourceEvidenceError = error.message ?: "No se pudo vincular el fragmento."
+                    }
+                }
+            },
+            onDismiss = { selectedSource = null }
         )
     }
 
