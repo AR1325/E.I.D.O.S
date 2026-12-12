@@ -114,6 +114,7 @@ class MemoryKnowledgeRepositoryTest {
                 )
             }
         }
+        Unit
     }
 
     private class Fixture {
