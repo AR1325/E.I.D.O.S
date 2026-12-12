@@ -3,7 +3,7 @@
 ## Iteración Android Foundation
 
 **Rama:** `feature/android-foundation`  
-**Estado:** scaffold de código creado; aún no compilado ni probado en dispositivo.
+**Estado:** scaffold de código creado; wrapper y CI configurados. La validación final del commit actual está pendiente y todavía no hay prueba en dispositivo.
 
 ### Incluido
 - Proyecto Gradle Kotlin DSL con catálogo central de versiones.
@@ -17,7 +17,7 @@
 ### Versiones de herramientas fijadas
 - Android Gradle Plugin 9.4.0.
 - Gradle 9.6.0.
-- Kotlin 2.4.21.
+- Kotlin 2.5.0.
 - KSP 2.3.15.
 - Compose BOM 2026.12.00.
 - Room 2.8.5.
@@ -27,15 +27,15 @@ Las versiones se fijaron consultando las tablas oficiales de compatibilidad y ve
 
 ### Verificación añadida
 - Pruebas unitarias del repositorio para creación y actualización de recuerdos.
-- GitHub Actions para ejecutar `:app:testDebugUnitTest` y `:app:assembleDebug` en cada PR hacia `main` y pushes a ramas `feature/**`.
+- Gradle Wrapper oficial 9.6.0 (scripts Unix/Windows y JAR).
+- GitHub Actions para ejecutar pruebas y `assembleDebug` mediante `./gradlew` en cada PR hacia `main` y pushes a ramas `feature/**`; publica el APK debug como artefacto.
 
 ### Pendiente antes de cerrar esta iteración
-1. Generar y añadir Gradle Wrapper completo (scripts y JAR).
-2. Confirmar que la CI termina correctamente y corregir incompatibilidades detectadas.
-3. Instalar en Galaxy A55.
-4. Probar captura, edición, búsqueda, borrado y persistencia tras forzar cierre.
-5. Añadir pruebas de Room y migración inicial.
-6. Revisar accesibilidad, teclado, insets y estados vacíos.
+1. Confirmar que la CI del commit actual termina correctamente y que publica el APK debug.
+2. Instalar el APK en Galaxy A55.
+3. Probar captura, edición, búsqueda, borrado y persistencia tras forzar cierre.
+4. Añadir pruebas de Room y migración inicial.
+5. Revisar accesibilidad, teclado, insets y estados vacíos.
 
 ### Limitaciones conocidas
 - No hay inferencia, embeddings ni OCR.

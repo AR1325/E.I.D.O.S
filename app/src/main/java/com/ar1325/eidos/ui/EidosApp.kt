@@ -174,10 +174,10 @@ fun EidosApp(repository: MemoryRepository) {
                     editorVisible = false
                 }
             },
-            onDelete = if (editingMemory == null) null else {
+            onDelete = editingMemory?.let { memoryToDelete ->
                 {
                     scope.launch {
-                        repository.delete(editingMemory!!)
+                        repository.delete(memoryToDelete)
                         editorVisible = false
                     }
                 }
