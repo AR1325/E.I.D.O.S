@@ -35,6 +35,7 @@ class MemoryRepositoryTest {
         assertEquals(1, revision.revisionNumber)
         assertEquals(saved.currentRevisionId, revision.revisionId)
         assertEquals("user", revision.author)
+        assertEquals(null, revision.validTo)
     }
 
     @Test
@@ -48,28 +49,43 @@ class MemoryRepositoryTest {
     }
 
     @Test
-    fun updatePreservesCreationTimeAndAppendsRevision() = runBlocking {
+    fun updatePreservesCreationTimeAndClosesPreviousValidityInterval() = runBlocking {
         val dao = FakeMemoryDao()
         val revisions = FakeMemoryRevisionDao()
         val repository = repository(dao, revisions)
 
         val id = repository.save(null, "Antes", "", 100L)
+        val firstRevision = revisions.items.value.single()
         repository.save(id, "Después", "Actualizado", 100L)
 
         val saved = dao.memories.value.single()
         val history = revisions.items.value
+        val closedRevision = history.first { it.revisionNumber == 1 }
+        val currentRevision = history.first { it.revisionNumber == 2 }
+
         assertEquals("Después", saved.title)
         assertEquals(100L, saved.createdAt)
         assertEquals(2, history.size)
         assertEquals(setOf(1, 2), history.map { it.revisionNumber }.toSet())
-        assertNotEquals(
-            history.first { it.revisionNumber == 1 }.revisionId,
-            history.first { it.revisionNumber == 2 }.revisionId
-        )
-        assertEquals(
-            history.first { it.revisionNumber == 2 }.revisionId,
-            saved.currentRevisionId
-        )
+        assertNotEquals(firstRevision.revisionId, currentRevision.revisionId)
+        assertEquals(currentRevision.revisionId, saved.currentRevisionId)
+        assertNotNull(closedRevision.validTo)
+        assertEquals(currentRevision.validFrom, closedRevision.validTo)
+        assertEquals(currentRevision.validFrom, saved.validFrom)
+        assertEquals(null, currentRevision.validTo)
+    }
+
+    @Test
+    fun savingUnchangedMemoryDoesNotCreateDuplicateRevision() = runBlocking {
+        val dao = FakeMemoryDao()
+        val revisions = FakeMemoryRevisionDao()
+        val repository = repository(dao, revisions)
+
+        val id = repository.save(null, "Sin cambios", "Contenido", 100L)
+        repository.save(id, "Sin cambios", "Contenido", 100L)
+
+        assertEquals(1, revisions.items.value.size)
+        assertEquals(100L, dao.memories.value.single().createdAt)
     }
 
     @Test
@@ -168,6 +184,27 @@ class MemoryRepositoryTest {
         override suspend fun nextRevisionNumber(memoryId: Long): Int =
             (items.value.filter { it.memoryId == memoryId }
                 .maxOfOrNull { it.revisionNumber } ?: 0) + 1
+
+        override suspend fun closeValidityInterval(
+            revisionId: String,
+            memoryId: Long,
+            validTo: Long
+        ): Int {
+            var changed = 0
+            items.value = items.value.map { revision ->
+                if (
+                    revision.revisionId == revisionId &&
+                    revision.memoryId == memoryId &&
+                    revision.validTo == null
+                ) {
+                    changed = 1
+                    revision.copy(validTo = validTo)
+                } else {
+                    revision
+                }
+            }
+            return changed
+        }
 
         override suspend fun insert(revision: MemoryRevisionEntity) {
             items.value = items.value + revision
