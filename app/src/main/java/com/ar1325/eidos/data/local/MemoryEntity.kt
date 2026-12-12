@@ -51,6 +51,8 @@ object ProposalStatuses {
     const val ACCEPTED = "accepted"
     const val CORRECTED = "corrected"
     const val REJECTED = "rejected"
+
+    val all = setOf(PENDING, ACCEPTED, CORRECTED, REJECTED)
 }
 
 object RelationshipStatuses {
