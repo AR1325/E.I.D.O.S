@@ -31,7 +31,8 @@ class MemoryMigrationTest {
         )
             .addMigrations(
                 EidosDatabase.MIGRATION_1_2,
-                EidosDatabase.MIGRATION_2_3
+                EidosDatabase.MIGRATION_2_3,
+                EidosDatabase.MIGRATION_3_4
             )
             .allowMainThreadQueries()
             .build()
@@ -96,6 +97,35 @@ class MemoryMigrationTest {
             assertEquals(1, chunks.size)
             assertEquals("Texto de prueba", chunks.single().content)
             assertEquals(15, chunks.single().charEnd)
+
+            val proposal = LearningProposalEntity(
+                id = "proposal-migration",
+                proposalType = "cognitive_pattern",
+                targetMemoryId = 7L,
+                proposedValue = "Prefiere comparar alternativas",
+                rationale = "Patrón observado en varias decisiones",
+                evidenceSummary = "Dos recuerdos y una fuente",
+                confidence = 0.82,
+                status = ProposalStatuses.PENDING,
+                createdAt = 500L,
+                reviewedAt = null,
+                reviewNote = null
+            )
+            database.learningProposalDao().insert(proposal)
+            assertEquals(proposal, database.learningProposalDao().findById(proposal.id))
+            assertEquals(
+                1,
+                database.learningProposalDao().reviewPending(
+                    id = proposal.id,
+                    status = ProposalStatuses.ACCEPTED,
+                    reviewedAt = 600L,
+                    reviewNote = "Confirmado por el usuario"
+                )
+            )
+            assertEquals(
+                ProposalStatuses.ACCEPTED,
+                database.learningProposalDao().findById(proposal.id)?.status
+            )
         } finally {
             database.close()
             context.deleteDatabase(databaseName)

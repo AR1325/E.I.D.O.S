@@ -16,9 +16,10 @@ import java.util.UUID
         MemoryRelationshipEntity::class,
         MemoryEvidenceEntity::class,
         AppSettingEntity::class,
-        SourceChunkEntity::class
+        SourceChunkEntity::class,
+        LearningProposalEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class EidosDatabase : RoomDatabase() {
@@ -29,6 +30,7 @@ abstract class EidosDatabase : RoomDatabase() {
     abstract fun memoryRelationshipDao(): MemoryRelationshipDao
     abstract fun memoryEvidenceDao(): MemoryEvidenceDao
     abstract fun appSettingDao(): AppSettingDao
+    abstract fun learningProposalDao(): LearningProposalDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -188,5 +190,27 @@ abstract class EidosDatabase : RoomDatabase() {
                 )
             }
         }
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "CREATE TABLE learning_proposals (" +
+                        "id TEXT NOT NULL, proposalType TEXT NOT NULL, targetMemoryId INTEGER, " +
+                        "proposedValue TEXT NOT NULL, rationale TEXT NOT NULL, evidenceSummary TEXT NOT NULL, " +
+                        "confidence REAL, status TEXT NOT NULL, createdAt INTEGER NOT NULL, " +
+                        "reviewedAt INTEGER, reviewNote TEXT, PRIMARY KEY(id), " +
+                        "FOREIGN KEY(targetMemoryId) REFERENCES memories(id) " +
+                        "ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                database.execSQL(
+                    "CREATE INDEX index_learning_proposals_status_createdAt " +
+                        "ON learning_proposals(status, createdAt)"
+                )
+                database.execSQL(
+                    "CREATE INDEX index_learning_proposals_targetMemoryId " +
+                        "ON learning_proposals(targetMemoryId)"
+                )
+            }
+        }
+
     }
 }

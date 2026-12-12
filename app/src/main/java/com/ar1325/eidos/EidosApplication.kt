@@ -7,6 +7,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.ar1325.eidos.data.MemoryKnowledgeRepository
 import com.ar1325.eidos.data.AndroidSourceStorage
 import com.ar1325.eidos.data.MemoryRepository
+import com.ar1325.eidos.data.LearningProposalRepository
 import com.ar1325.eidos.data.RoomTransactionRunner
 import com.ar1325.eidos.data.SourceRepository
 import com.ar1325.eidos.data.local.EidosDatabase
@@ -21,6 +22,9 @@ class EidosApplication : Application() {
     lateinit var sourceRepository: SourceRepository
         private set
 
+    lateinit var learningProposalRepository: LearningProposalRepository
+        private set
+
     override fun onCreate() {
         super.onCreate()
         val database = Room.databaseBuilder(
@@ -30,7 +34,8 @@ class EidosApplication : Application() {
         )
             .addMigrations(
                 EidosDatabase.MIGRATION_1_2,
-                EidosDatabase.MIGRATION_2_3
+                EidosDatabase.MIGRATION_2_3,
+                EidosDatabase.MIGRATION_3_4
             )
             .addCallback(object : RoomDatabase.Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) {
@@ -62,6 +67,10 @@ class EidosApplication : Application() {
             sourceChunkDao = database.sourceChunkDao(),
             storage = AndroidSourceStorage(applicationContext),
             transactionRunner = transactionRunner
+        )
+        learningProposalRepository = LearningProposalRepository(
+            proposalDao = database.learningProposalDao(),
+            memoryDao = database.memoryDao()
         )
     }
 }
