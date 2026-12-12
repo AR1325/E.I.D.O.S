@@ -15,7 +15,8 @@ class MainActivity : ComponentActivity() {
                 EidosApp(
                     repository = app.memoryRepository,
                     knowledgeRepository = app.memoryKnowledgeRepository,
-                    sourceRepository = app.sourceRepository
+                    sourceRepository = app.sourceRepository,
+                    learningProposalRepository = app.learningProposalRepository
                 )
             }
         }
