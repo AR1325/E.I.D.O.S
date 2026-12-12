@@ -42,6 +42,8 @@ SQLite/Room será la fuente de verdad inicial; FTS5 cubrirá búsqueda textual. 
 - [Motor de IA local](docs/AI_ENGINE.md)
 - [Seguridad](docs/SECURITY.md)
 - [Hoja de ruta](docs/ROADMAP.md)
+- [Registro de decisiones](docs/DECISIONS.md)
+- [Benchmark en Galaxy A55](docs/DEVICE_BENCHMARK.md)
 
 ## Estado
 Fase de fundación arquitectónica. Los documentos distinguen decisiones acordadas, propuestas técnicas y aspectos pendientes de validar. La implementación será incremental y verificable.
