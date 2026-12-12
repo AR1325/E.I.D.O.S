@@ -6,7 +6,7 @@ Primera base funcional de Android. Esta iteración implementa captura, edición,
 - Android Studio compatible con Android Gradle Plugin 9.4.0.
 - JDK 17.
 - Android SDK Platform 37.
-- Gradle 9.6.0 (el wrapper se puede generar con `gradle wrapper --gradle-version 9.6.0`).
+- Gradle 9.6.0. La CI instala esta versión directamente; el wrapper todavía debe generarse y añadirse antes de distribuir el proyecto fuera de Android Studio.
 
 ## Abrir
 Abre la raíz del repositorio en Android Studio y sincroniza Gradle. Si Android Studio ofrece actualizar Gradle o AGP, no aceptes cambios automáticos sin revisar el catálogo de versiones.
@@ -30,6 +30,8 @@ Selecciona el módulo `app` y ejecuta en un dispositivo Android o emulador. El m
 - Este scaffold aún debe compilarse y probarse en un entorno Android real.
 
 ## Verificación
+La CI ejecuta pruebas unitarias del repositorio y genera un APK debug en cada PR hacia `main` y en pushes a ramas `feature/**`. Esto no sustituye las pruebas en el Galaxy A55.
+
 Antes de declarar la fase completa:
 1. Sincronizar Gradle.
 2. Ejecutar `test` y `assembleDebug`.
