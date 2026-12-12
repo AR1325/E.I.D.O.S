@@ -19,7 +19,7 @@ Las fases se validan con pruebas reales en el Galaxy A55. Una pantalla o una cla
 - [ ] Workspace local.
 - [ ] Captura manual de texto.
 - [ ] Listar, abrir, editar y eliminar.
-- [ ] Pruebas de persistencia y migración.
+- [ ] Pruebas de persistencia y migración.\n- [x] Pruebas unitarias iniciales del repositorio y CI para test/build (ejecución pendiente de resultado).
 
 Salida: captura y recuperación textual sin modelo ni Internet.
 
