@@ -14,7 +14,8 @@ class MainActivity : ComponentActivity() {
             EidosTheme {
                 EidosApp(
                     repository = app.memoryRepository,
-                    knowledgeRepository = app.memoryKnowledgeRepository
+                    knowledgeRepository = app.memoryKnowledgeRepository,
+                    sourceRepository = app.sourceRepository
                 )
             }
         }

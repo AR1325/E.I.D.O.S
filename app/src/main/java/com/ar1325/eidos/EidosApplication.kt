@@ -5,8 +5,10 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.ar1325.eidos.data.MemoryKnowledgeRepository
+import com.ar1325.eidos.data.AndroidSourceStorage
 import com.ar1325.eidos.data.MemoryRepository
 import com.ar1325.eidos.data.RoomTransactionRunner
+import com.ar1325.eidos.data.SourceRepository
 import com.ar1325.eidos.data.local.EidosDatabase
 
 class EidosApplication : Application() {
@@ -16,6 +18,9 @@ class EidosApplication : Application() {
     lateinit var memoryKnowledgeRepository: MemoryKnowledgeRepository
         private set
 
+    lateinit var sourceRepository: SourceRepository
+        private set
+
     override fun onCreate() {
         super.onCreate()
         val database = Room.databaseBuilder(
@@ -23,7 +28,10 @@ class EidosApplication : Application() {
             EidosDatabase::class.java,
             "eidos-memory.db"
         )
-            .addMigrations(EidosDatabase.MIGRATION_1_2)
+            .addMigrations(
+                EidosDatabase.MIGRATION_1_2,
+                EidosDatabase.MIGRATION_2_3
+            )
             .addCallback(object : RoomDatabase.Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) {
                     val now = System.currentTimeMillis()
@@ -47,6 +55,12 @@ class EidosApplication : Application() {
             sourceDao = database.sourceDao(),
             relationshipDao = database.memoryRelationshipDao(),
             evidenceDao = database.memoryEvidenceDao(),
+            transactionRunner = transactionRunner
+        )
+        sourceRepository = SourceRepository(
+            sourceDao = database.sourceDao(),
+            sourceChunkDao = database.sourceChunkDao(),
+            storage = AndroidSourceStorage(applicationContext),
             transactionRunner = transactionRunner
         )
     }

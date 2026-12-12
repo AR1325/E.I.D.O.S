@@ -181,6 +181,8 @@ class MemoryKnowledgeRepositoryTest {
         private val items = MutableStateFlow<List<SourceEntity>>(emptyList())
         override fun observeSources(): Flow<List<SourceEntity>> = items.asStateFlow()
         override suspend fun findById(id: String): SourceEntity? = items.value.firstOrNull { it.id == id }
+        override suspend fun findBySha256(sha256: String): SourceEntity? =
+            items.value.firstOrNull { it.sha256 == sha256 }
         override suspend fun insert(source: SourceEntity) {
             items.value = items.value + source
         }

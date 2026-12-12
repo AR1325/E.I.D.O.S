@@ -18,8 +18,8 @@ android {
         applicationId = "com.ar1325.eidos"
         minSdk = 26
         targetSdk = 37
-        versionCode = 4
-        versionName = "0.3.0-alpha04"
+        versionCode = 5
+        versionName = "0.4.0-alpha05"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

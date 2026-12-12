@@ -29,7 +29,10 @@ class MemoryMigrationTest {
             EidosDatabase::class.java,
             databaseName
         )
-            .addMigrations(EidosDatabase.MIGRATION_1_2)
+            .addMigrations(
+                EidosDatabase.MIGRATION_1_2,
+                EidosDatabase.MIGRATION_2_3
+            )
             .allowMainThreadQueries()
             .build()
 
@@ -56,6 +59,7 @@ class MemoryMigrationTest {
             assertEquals(first?.currentRevisionId, revisions.single().revisionId)
             assertEquals(first?.title, revisions.single().title)
             assertEquals(first?.content, revisions.single().content)
+            assertEquals(null, database.sourceDao().findById("not-imported")?.privatePath)
         } finally {
             database.close()
             context.deleteDatabase(databaseName)
