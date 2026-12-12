@@ -2,6 +2,7 @@ package com.ar1325.eidos.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -35,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import com.ar1325.eidos.ui.theme.EidosPalette
 import com.ar1325.eidos.ui.identity.EidosMark
 import com.ar1325.eidos.ui.identity.EidosNetworkField
 import androidx.compose.ui.Modifier
@@ -609,8 +611,9 @@ private fun MemoryCard(
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        )
+            containerColor = EidosPalette.GlassTint
+        ),
+        border = BorderStroke(1.dp, EidosPalette.GlassEdge)
     ) {
         Column(modifier = Modifier.padding(17.dp)) {
             Text(
