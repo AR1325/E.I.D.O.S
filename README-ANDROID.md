@@ -30,14 +30,15 @@ En Windows usa gradlew.bat con los mismos argumentos.
 - Extracción UTF-8 local con límite de 4 MiB por documento.
 - Fragmentación con solapamiento y offsets exactos hacia el texto extraído.
 - Deduplicación por SHA-256.
-- Migración Room 1→2→3 con prueba instrumentada.
+- Biblioteca de fuentes con vista de fragmentos.
+- Vinculación de fragmentos a recuerdos como evidencia, preservando fuente y rango de caracteres.
+- Migración Room 1→2→3 con prueba instrumentada de lectura/escritura de fuentes y fragmentos.
 - Sin permiso INTERNET.
 
 ## Limitaciones conocidas
 - PDF, DOCX, hojas de cálculo, OCR e imágenes aún no están soportados.
-- Las fuentes se pueden importar y listar, pero la interfaz todavía no permite vincular un fragmento a un recuerdo como evidencia.
 - La búsqueda FTS5 todavía no está integrada.
-- No hay exportación/restauración ni cifrado de campos sensibles a nivel de aplicación.
+- No hay exportación/restauración ni cifrado de campos sensibles a nivel de aplicación. No importar contraseñas ni documentos especialmente sensibles en esta alpha.
 - La migración y la ingesta deben completar CI y pruebas reales en el Galaxy A55 antes de considerarse validadas.
 
 ## Verificación

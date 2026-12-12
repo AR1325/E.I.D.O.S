@@ -25,19 +25,20 @@ Las fases se validan con pruebas reales en el Galaxy A55. Las casillas de implem
 - [x] Extracción UTF-8 para TXT, Markdown, CSV, JSON, XML, HTML y YAML.
 - [x] Fragmentación con offsets y solapamiento.
 - [x] Deduplicación por hash.
-- [ ] UI para vincular fragmentos como evidencia.
+- [x] Biblioteca de fuentes y vista de fragmentos.
+- [x] Vincular fragmentos a recuerdos como evidencia trazable.
 - [ ] PDF/DOCX y otros formatos de documento.
 - [ ] OCR on-device.
 - [ ] Progreso, cancelación y reintentos visibles.
 - [ ] FTS5 y pruebas de consistencia.
 - [ ] Validación completa en Galaxy A55.
 
-Salida: cada fragmento rastreable hasta su fuente original.
+Salida: cada fragmento rastreable hasta su fuente original y enlazable con conocimiento existente.
 
 ## Fase 3: memoria cognitiva
 - [x] Tipos de memoria y estados epistémicos.
 - [x] Relaciones tipadas y estados de propuesta, confirmación y rechazo.
-- [x] Entidades de evidencia y procedencia.
+- [x] Evidencia con vínculo a fuente y localizador de fragmento.
 - [x] Revisiones numeradas e intervalos de validez.
 - [ ] Conceptos y entidades normalizados.
 - [ ] Afirmaciones separadas de recuerdos y evidencia.
@@ -76,9 +77,8 @@ Salida: cada fragmento rastreable hasta su fuente original.
 
 ## Prioridad inmediata
 1. Conseguir CI verde para la migración y las pruebas de ingesta.
-2. Validar la importación en Galaxy A55.
-3. Conectar fragmentos de fuentes con evidencia de recuerdos.
-4. Añadir FTS5 antes de incorporar un modelo generativo.
-5. Implementar propuestas de aprendizaje revisables.
+2. Validar la importación y vinculación de evidencia en Galaxy A55.
+3. Añadir FTS5 antes de incorporar un modelo generativo.
+4. Implementar propuestas de aprendizaje revisables.
 
 No cargar un LLM ni construir un grafo visual complejo antes de garantizar captura, procedencia, integridad, recuperación y corrección.

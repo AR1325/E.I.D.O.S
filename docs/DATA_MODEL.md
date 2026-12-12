@@ -28,6 +28,8 @@ La tabla sources conserva identidad, nombre visible, MIME, tamaño, URI de proce
 
 source_chunks conserva fragmentos extraídos con orden, contenido, offsets de caracteres dentro del texto extraído y fecha de creación. Cada fragmento pertenece a una fuente mediante clave foránea con borrado en cascada. El solapamiento entre fragmentos mejora el contexto local sin perder offsets rastreables.
 
+Cada fragmento puede vincularse a un recuerdo mediante memory_evidence. El registro conserva sourceId, tipo de evidencia, excerpt y locator con el rango de caracteres, de forma que una respuesta futura pueda mostrar el pasaje y su documento original.
+
 En la ingesta inicial solo se aceptan documentos de texto UTF-8 hasta 4 MiB. Los originales binarios (PDF/DOCX/imagen) requieren extractores específicos y no deben decodificarse como texto plano.
 
 ## Temporalidad bitemporal

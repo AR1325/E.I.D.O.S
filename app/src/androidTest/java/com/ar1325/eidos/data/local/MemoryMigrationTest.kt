@@ -59,7 +59,43 @@ class MemoryMigrationTest {
             assertEquals(first?.currentRevisionId, revisions.single().revisionId)
             assertEquals(first?.title, revisions.single().title)
             assertEquals(first?.content, revisions.single().content)
-            assertEquals(null, database.sourceDao().findById("not-imported")?.privatePath)
+
+            val source = SourceEntity(
+                id = "migration-source",
+                sourceType = "document",
+                displayName = "legacy.txt",
+                originalUri = null,
+                mimeType = "text/plain",
+                sizeBytes = 15L,
+                sha256 = "migration-hash",
+                capturedAt = 300L,
+                createdAt = 300L,
+                privatePath = "sources/migration-source.txt",
+                ingestionStatus = "ready"
+            )
+            database.sourceDao().insert(source)
+            assertEquals(
+                source.privatePath,
+                database.sourceDao().findBySha256("migration-hash")?.privatePath
+            )
+
+            database.sourceChunkDao().insertAll(
+                listOf(
+                    SourceChunkEntity(
+                        id = "migration-chunk",
+                        sourceId = source.id,
+                        chunkIndex = 0,
+                        content = "Texto de prueba",
+                        charStart = 0,
+                        charEnd = 15,
+                        createdAt = 300L
+                    )
+                )
+            )
+            val chunks = database.sourceChunkDao().observeChunks(source.id).first()
+            assertEquals(1, chunks.size)
+            assertEquals("Texto de prueba", chunks.single().content)
+            assertEquals(15, chunks.single().charEnd)
         } finally {
             database.close()
             context.deleteDatabase(databaseName)
