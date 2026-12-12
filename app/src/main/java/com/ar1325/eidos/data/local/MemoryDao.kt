@@ -41,8 +41,20 @@ interface SourceDao {
     @Query("SELECT * FROM sources WHERE id = :id LIMIT 1")
     suspend fun findById(id: String): SourceEntity?
 
+    @Query("SELECT * FROM sources WHERE sha256 = :sha256 LIMIT 1")
+    suspend fun findBySha256(sha256: String): SourceEntity?
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(source: SourceEntity)
+}
+
+@Dao
+interface SourceChunkDao {
+    @Query("SELECT * FROM source_chunks WHERE sourceId = :sourceId ORDER BY chunkIndex ASC")
+    fun observeChunks(sourceId: String): Flow<List<SourceChunkEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAll(chunks: List<SourceChunkEntity>)
 }
 
 @Dao

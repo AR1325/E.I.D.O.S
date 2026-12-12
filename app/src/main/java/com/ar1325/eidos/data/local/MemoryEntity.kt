@@ -1,5 +1,6 @@
 package com.ar1325.eidos.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -79,6 +80,25 @@ data class SourceEntity(
     val sizeBytes: Long?,
     val sha256: String?,
     val capturedAt: Long?,
+    val createdAt: Long,
+    val privatePath: String? = null,
+    @ColumnInfo(defaultValue = "'pending'") val ingestionStatus: String = "pending"
+)
+
+@Entity(
+    tableName = "source_chunks",
+    foreignKeys = [
+        ForeignKey(entity = SourceEntity::class, parentColumns = ["id"], childColumns = ["sourceId"], onDelete = ForeignKey.CASCADE)
+    ],
+    indices = [Index(value = ["sourceId", "chunkIndex"], unique = true)]
+)
+data class SourceChunkEntity(
+    @PrimaryKey val id: String,
+    val sourceId: String,
+    val chunkIndex: Int,
+    val content: String,
+    val charStart: Int,
+    val charEnd: Int,
     val createdAt: Long
 )
 

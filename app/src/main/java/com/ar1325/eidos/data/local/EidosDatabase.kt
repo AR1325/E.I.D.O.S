@@ -15,14 +15,16 @@ import java.util.UUID
         MemoryRevisionEntity::class,
         MemoryRelationshipEntity::class,
         MemoryEvidenceEntity::class,
-        AppSettingEntity::class
+        AppSettingEntity::class,
+        SourceChunkEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class EidosDatabase : RoomDatabase() {
     abstract fun memoryDao(): MemoryDao
     abstract fun sourceDao(): SourceDao
+    abstract fun sourceChunkDao(): SourceChunkDao
     abstract fun memoryRevisionDao(): MemoryRevisionDao
     abstract fun memoryRelationshipDao(): MemoryRelationshipDao
     abstract fun memoryEvidenceDao(): MemoryEvidenceDao
@@ -163,6 +165,26 @@ abstract class EidosDatabase : RoomDatabase() {
                 database.execSQL(
                     "CREATE TABLE app_settings (" +
                         "key TEXT NOT NULL, value TEXT NOT NULL, updatedAt INTEGER NOT NULL, PRIMARY KEY(key))"
+                )
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE sources ADD COLUMN privatePath TEXT")
+                database.execSQL(
+                    "ALTER TABLE sources ADD COLUMN ingestionStatus TEXT NOT NULL DEFAULT 'pending'"
+                )
+                database.execSQL(
+                    "CREATE TABLE source_chunks (" +
+                        "id TEXT NOT NULL, sourceId TEXT NOT NULL, chunkIndex INTEGER NOT NULL, " +
+                        "content TEXT NOT NULL, charStart INTEGER NOT NULL, charEnd INTEGER NOT NULL, " +
+                        "createdAt INTEGER NOT NULL, PRIMARY KEY(id), " +
+                        "FOREIGN KEY(sourceId) REFERENCES sources(id) ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                database.execSQL(
+                    "CREATE UNIQUE INDEX index_source_chunks_sourceId_chunkIndex " +
+                        "ON source_chunks(sourceId, chunkIndex)"
                 )
             }
         }
