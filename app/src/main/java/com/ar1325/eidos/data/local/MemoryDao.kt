@@ -53,6 +53,16 @@ interface MemoryRevisionDao {
     @Query("SELECT COALESCE(MAX(revisionNumber), 0) + 1 FROM memory_revisions WHERE memoryId = :memoryId")
     suspend fun nextRevisionNumber(memoryId: Long): Int
 
+    @Query(
+        "UPDATE memory_revisions SET validTo = :validTo " +
+            "WHERE revisionId = :revisionId AND memoryId = :memoryId AND validTo IS NULL"
+    )
+    suspend fun closeValidityInterval(
+        revisionId: String,
+        memoryId: Long,
+        validTo: Long
+    ): Int
+
     @Insert
     suspend fun insert(revision: MemoryRevisionEntity)
 }
