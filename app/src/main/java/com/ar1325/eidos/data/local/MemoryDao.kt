@@ -66,11 +66,14 @@ interface MemoryRelationshipDao {
     )
     fun observeForMemory(memoryId: Long): Flow<List<MemoryRelationshipEntity>>
 
+    @Query("SELECT * FROM memory_relationships WHERE id = :relationshipId LIMIT 1")
+    suspend fun findById(relationshipId: String): MemoryRelationshipEntity?
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(relationship: MemoryRelationshipEntity)
 
     @Query("UPDATE memory_relationships SET status = :status WHERE id = :relationshipId")
-    suspend fun updateStatus(relationshipId: String, status: String)
+    suspend fun updateStatus(relationshipId: String, status: String): Int
 }
 
 @Dao

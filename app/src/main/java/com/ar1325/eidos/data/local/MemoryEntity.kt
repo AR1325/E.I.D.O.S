@@ -52,6 +52,12 @@ object ProposalStatuses {
     const val REJECTED = "rejected"
 }
 
+object RelationshipStatuses {
+    const val PROPOSED = "proposed"
+    const val CONFIRMED = "confirmed"
+    const val REJECTED = "rejected"
+}
+
 @Entity(tableName = "workspaces")
 data class WorkspaceEntity(
     @PrimaryKey val id: String,

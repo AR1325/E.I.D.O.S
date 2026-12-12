@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -37,7 +38,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ar1325.eidos.data.MemoryRepository
 import com.ar1325.eidos.data.local.MemoryEntity
+import com.ar1325.eidos.data.local.MemoryRevisionEntity
 import com.ar1325.eidos.data.local.MemoryTypes
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
@@ -46,7 +49,13 @@ import java.util.Date
 fun EidosApp(repository: MemoryRepository) {
     var query by remember { mutableStateOf("") }
     var editorVisible by remember { mutableStateOf(false) }
+    var historyVisible by remember { mutableStateOf(false) }
     var editingMemory by remember { mutableStateOf<MemoryEntity?>(null) }
+    val revisionsFlow = remember(editingMemory?.id) {
+        editingMemory?.let { repository.observeRevisions(it.id) }
+    }
+    val revisions by (revisionsFlow ?: flowOf<List<MemoryRevisionEntity>>(emptyList()))
+        .collectAsState(initial = emptyList())
     val memoriesFlow = remember(query) { repository.observeMemories(query) }
     val memories by memoriesFlow.collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
@@ -165,6 +174,11 @@ fun EidosApp(repository: MemoryRepository) {
     if (editorVisible) {
         MemoryEditorDialog(
             memory = editingMemory,
+            revisions = revisions,
+            onShowHistory = {
+                editorVisible = false
+                historyVisible = true
+            },
             onDismiss = { editorVisible = false },
             onSave = { title, content, memoryType ->
                 scope.launch {
@@ -185,6 +199,17 @@ fun EidosApp(repository: MemoryRepository) {
                         editorVisible = false
                     }
                 }
+            }
+        )
+    }
+
+    if (historyVisible) {
+        MemoryHistoryDialog(
+            memoryTitle = editingMemory?.title.orEmpty(),
+            revisions = revisions,
+            onDismiss = {
+                historyVisible = false
+                editorVisible = editingMemory != null
             }
         )
     }
@@ -259,8 +284,80 @@ private fun EmptyMemoryState(
 }
 
 @Composable
+private fun MemoryHistoryDialog(
+    memoryTitle: String,
+    revisions: List<MemoryRevisionEntity>,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Historial · " + memoryTitle) },
+        text = {
+            if (revisions.isEmpty()) {
+                Text("Todavía no hay revisiones guardadas.")
+            } else {
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 420.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(revisions, key = { it.revisionId }) { revision ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surface
+                            )
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp)) {
+                                Text(
+                                    "VERSIÓN " + revision.revisionNumber,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                                Spacer(Modifier.size(5.dp))
+                                Text(
+                                    revision.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                if (revision.content.isNotBlank()) {
+                                    Spacer(Modifier.size(5.dp))
+                                    Text(
+                                        revision.content,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 4
+                                    )
+                                }
+                                Spacer(Modifier.size(8.dp))
+                                Text(
+                                    (revision.reason ?: "Sin motivo") + " · " +
+                                        DateFormat.getDateTimeInstance(
+                                            DateFormat.MEDIUM,
+                                            DateFormat.SHORT
+                                        ).format(Date(revision.recordedAt)),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Cerrar") }
+        },
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(24.dp)
+    )
+}
+
+@Composable
 private fun MemoryEditorDialog(
     memory: MemoryEntity?,
+    revisions: List<MemoryRevisionEntity>,
+    onShowHistory: () -> Unit,
     onDismiss: () -> Unit,
     onSave: (String, String, String) -> Unit,
     onDelete: (() -> Unit)?
@@ -288,6 +385,11 @@ private fun MemoryEditorDialog(
                 )
                 TextButton(onClick = { typeMenuExpanded = true }) {
                     Text("Tipo · " + selectedType.replace('_', ' ').uppercase())
+                }
+                if (memory != null) {
+                    TextButton(onClick = onShowHistory) {
+                        Text("Ver historial · " + revisions.size)
+                    }
                 }
                 DropdownMenu(
                     expanded = typeMenuExpanded,
