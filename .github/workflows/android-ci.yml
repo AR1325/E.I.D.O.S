@@ -26,8 +26,6 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "9.6.0"
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
@@ -38,11 +36,8 @@ jobs:
         run: |
           sdkmanager "platforms;android-37.2" "build-tools;37.0.0"
 
-      - name: Run unit tests
-        run: gradle :app:testDebugUnitTest
-
-      - name: Assemble debug APK
-        run: gradle :app:assembleDebug
+      - name: Run tests and assemble debug APK
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
