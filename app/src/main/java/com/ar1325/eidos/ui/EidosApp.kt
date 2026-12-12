@@ -36,8 +36,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.ar1325.eidos.data.MemoryKnowledgeRepository
 import com.ar1325.eidos.data.MemoryRepository
 import com.ar1325.eidos.data.local.MemoryEntity
+import com.ar1325.eidos.data.local.MemoryRelationshipEntity
 import com.ar1325.eidos.data.local.MemoryRevisionEntity
 import com.ar1325.eidos.data.local.MemoryTypes
 import kotlinx.coroutines.flow.flowOf
@@ -46,18 +48,33 @@ import java.text.DateFormat
 import java.util.Date
 
 @Composable
-fun EidosApp(repository: MemoryRepository) {
+fun EidosApp(
+    repository: MemoryRepository,
+    knowledgeRepository: MemoryKnowledgeRepository
+) {
     var query by remember { mutableStateOf("") }
     var editorVisible by remember { mutableStateOf(false) }
     var historyVisible by remember { mutableStateOf(false) }
+    var connectionsVisible by remember { mutableStateOf(false) }
     var editingMemory by remember { mutableStateOf<MemoryEntity?>(null) }
+    var connectionError by remember { mutableStateOf<String?>(null) }
+
     val revisionsFlow = remember(editingMemory?.id) {
         editingMemory?.let { repository.observeRevisions(it.id) }
     }
     val revisions by (revisionsFlow ?: flowOf<List<MemoryRevisionEntity>>(emptyList()))
         .collectAsState(initial = emptyList())
+
+    val relationshipsFlow = remember(editingMemory?.id) {
+        editingMemory?.let { knowledgeRepository.observeRelationships(it.id) }
+    }
+    val relationships by (relationshipsFlow ?: flowOf<List<MemoryRelationshipEntity>>(emptyList()))
+        .collectAsState(initial = emptyList())
+
     val memoriesFlow = remember(query) { repository.observeMemories(query) }
     val memories by memoriesFlow.collectAsState(initial = emptyList())
+    val allMemoriesFlow = remember { repository.observeMemories("") }
+    val allMemories by allMemoriesFlow.collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
 
     Scaffold(
@@ -161,6 +178,7 @@ fun EidosApp(repository: MemoryRepository) {
                             memory = memory,
                             onClick = {
                                 editingMemory = memory
+                                connectionError = null
                                 editorVisible = true
                             }
                         )
@@ -175,9 +193,15 @@ fun EidosApp(repository: MemoryRepository) {
         MemoryEditorDialog(
             memory = editingMemory,
             revisions = revisions,
+            relationshipCount = relationships.size,
             onShowHistory = {
                 editorVisible = false
                 historyVisible = true
+            },
+            onShowConnections = {
+                editorVisible = false
+                connectionError = null
+                connectionsVisible = true
             },
             onDismiss = { editorVisible = false },
             onSave = { title, content, memoryType ->
@@ -212,6 +236,47 @@ fun EidosApp(repository: MemoryRepository) {
                 editorVisible = editingMemory != null
             }
         )
+    }
+
+    if (connectionsVisible) {
+        editingMemory?.let { currentMemory ->
+            MemoryConnectionsDialog(
+                currentMemory = currentMemory,
+                memories = allMemories,
+                relationships = relationships,
+                errorMessage = connectionError,
+                onAddRelationship = { targetId, type, note ->
+                    scope.launch {
+                        try {
+                            connectionError = null
+                            knowledgeRepository.createRelationship(
+                                fromMemoryId = currentMemory.id,
+                                toMemoryId = targetId,
+                                relationshipType = type,
+                                note = note
+                            )
+                        } catch (error: Exception) {
+                            connectionError = error.message ?: "No se pudo crear la conexión."
+                        }
+                    }
+                },
+                onReviewRelationship = { relationshipId, accepted ->
+                    scope.launch {
+                        try {
+                            knowledgeRepository.reviewRelationship(relationshipId, accepted)
+                            connectionError = null
+                        } catch (error: Exception) {
+                            connectionError = error.message ?: "No se pudo revisar la propuesta."
+                        }
+                    }
+                },
+                onDismiss = {
+                    connectionsVisible = false
+                    editorVisible = editingMemory != null
+                    connectionError = null
+                }
+            )
+        }
     }
 }
 
@@ -357,7 +422,9 @@ private fun MemoryHistoryDialog(
 private fun MemoryEditorDialog(
     memory: MemoryEntity?,
     revisions: List<MemoryRevisionEntity>,
+    relationshipCount: Int,
     onShowHistory: () -> Unit,
+    onShowConnections: () -> Unit,
     onDismiss: () -> Unit,
     onSave: (String, String, String) -> Unit,
     onDelete: (() -> Unit)?
@@ -387,8 +454,13 @@ private fun MemoryEditorDialog(
                     Text("Tipo · " + selectedType.replace('_', ' ').uppercase())
                 }
                 if (memory != null) {
-                    TextButton(onClick = onShowHistory) {
-                        Text("Ver historial · " + revisions.size)
+                    Row {
+                        TextButton(onClick = onShowHistory) {
+                            Text("Historial · " + revisions.size)
+                        }
+                        TextButton(onClick = onShowConnections) {
+                            Text("Conexiones · " + relationshipCount)
+                        }
                     }
                 }
                 DropdownMenu(

@@ -29,7 +29,9 @@ En Windows usa `gradlew.bat` con los mismos argumentos.
 - Búsqueda textual normalizada por título y contenido.
 - Tipos de memoria con selector en el editor.
 - Historial de revisiones inmutable para creación y ediciones, consultable desde el editor.
-- API local para relaciones tipadas y propuestas revisables.
+- Relaciones tipadas consultables desde la interfaz.
+- Creación de conexiones confirmadas por el usuario y revisión de propuestas pendientes.
+- API local para evidencias asociadas a fuentes.
 - Evidencia vinculada a recuerdos y fuentes existentes.
 - Estado epistémico y campos temporales.
 - Tablas locales para fuentes, evidencia, relaciones y ajustes.

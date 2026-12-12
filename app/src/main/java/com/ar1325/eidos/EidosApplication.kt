@@ -4,12 +4,16 @@ import android.app.Application
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.ar1325.eidos.data.MemoryKnowledgeRepository
 import com.ar1325.eidos.data.MemoryRepository
 import com.ar1325.eidos.data.RoomTransactionRunner
 import com.ar1325.eidos.data.local.EidosDatabase
 
 class EidosApplication : Application() {
     lateinit var memoryRepository: MemoryRepository
+        private set
+
+    lateinit var memoryKnowledgeRepository: MemoryKnowledgeRepository
         private set
 
     override fun onCreate() {
@@ -32,10 +36,18 @@ class EidosApplication : Application() {
             })
             .build()
 
+        val transactionRunner = RoomTransactionRunner(database)
         memoryRepository = MemoryRepository(
             dao = database.memoryDao(),
             revisionDao = database.memoryRevisionDao(),
-            transactionRunner = RoomTransactionRunner(database)
+            transactionRunner = transactionRunner
+        )
+        memoryKnowledgeRepository = MemoryKnowledgeRepository(
+            memoryDao = database.memoryDao(),
+            sourceDao = database.sourceDao(),
+            relationshipDao = database.memoryRelationshipDao(),
+            evidenceDao = database.memoryEvidenceDao(),
+            transactionRunner = transactionRunner
         )
     }
 }

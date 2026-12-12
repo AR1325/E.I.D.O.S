@@ -23,6 +23,7 @@
 - Borrado físico con cascada de revisiones, relaciones y evidencias.
 - Selector de tipo en el editor.
 - Diálogo de historial para consultar versiones previas con fecha y motivo.
+- Diálogo de conexiones para consultar enlaces, crear relaciones confirmadas por el usuario y revisar propuestas pendientes.
 - API de relaciones/evidencias: relaciones creadas por el usuario quedan confirmadas; propuestas del sistema quedan pendientes hasta revisión.
 - Validación de existencia de memoria y fuente antes de guardar evidencia.
 - Pruebas unitarias de creación, normalización, tipos, historial, búsqueda y borrado.
@@ -41,7 +42,7 @@ La migración Room 1→2 reconstruye la tabla de recuerdos conservando los regis
 ### Pendiente de validación
 1. Confirmar CI verde para el commit que añade Room v2 y la migración.
 3. Instalar en Galaxy A55 y probar captura, edición, historial, búsqueda, borrado y persistencia tras reinicio.
-4. Añadir UI para revisar/crear relaciones y consultar evidencias.
+4. Añadir UI para consultar evidencias y creación de evidencia desde fuentes.
 5. Incorporar FTS5, fragmentación, exportación/restauración y propuesta de aprendizaje.
 
 ### Todavía no implementado

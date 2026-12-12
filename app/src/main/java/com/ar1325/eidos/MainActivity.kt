@@ -9,10 +9,13 @@ import com.ar1325.eidos.ui.theme.EidosTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val repository = (application as EidosApplication).memoryRepository
+        val app = application as EidosApplication
         setContent {
             EidosTheme {
-                EidosApp(repository = repository)
+                EidosApp(
+                    repository = app.memoryRepository,
+                    knowledgeRepository = app.memoryKnowledgeRepository
+                )
             }
         }
     }
