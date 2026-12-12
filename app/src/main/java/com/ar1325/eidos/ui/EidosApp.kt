@@ -35,6 +35,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import com.ar1325.eidos.ui.identity.EidosMark
+import com.ar1325.eidos.ui.identity.EidosNetworkField
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -155,6 +157,8 @@ fun EidosApp(
         ) {
             Spacer(Modifier.size(28.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
+                EidosMark(modifier = Modifier.size(42.dp))
+                Spacer(Modifier.size(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         "EIDOS",
@@ -163,7 +167,7 @@ fun EidosApp(
                         letterSpacing = MaterialTheme.typography.headlineMedium.letterSpacing
                     )
                     Text(
-                        "MEMORIA PERSONAL",
+                        "INTELLIGENCE APPLICATION",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.secondary,
                         letterSpacing = MaterialTheme.typography.labelSmall.letterSpacing * 1.4f
@@ -194,7 +198,19 @@ fun EidosApp(
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onBackground
             )
-            Spacer(Modifier.size(14.dp))
+            Spacer(Modifier.size(8.dp))
+            EidosNetworkField(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 104.dp, max = 132.dp)
+            )
+            Text(
+                "UN MAPA EN FORMACIÓN",
+                modifier = Modifier.padding(top = 2.dp, bottom = 12.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary,
+                letterSpacing = MaterialTheme.typography.labelSmall.letterSpacing * 1.5f
+            )
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
