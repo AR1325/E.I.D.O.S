@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-ci-\${{ github.event.pull_request.number || github.ref }}
+  group: android-ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -46,7 +46,7 @@ jobs:
           retention-days: 14
 
   migration:
-    name: Android migration instrumentation
+    name: Android migration and install smoke tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -65,7 +65,7 @@ jobs:
       - name: Install Android SDK 37.2
         run: |
           sdkmanager "platforms;android-37.2" "build-tools;37.0.0"
-      - name: Run Android migration tests
+      - name: Run migration tests and verify APK installation
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
@@ -75,4 +75,8 @@ jobs:
           profile: pixel_2
           disable-animations: true
           emulator-boot-timeout: 600
-          script: ./gradlew --no-daemon :app:connectedDebugAndroidTest
+          script: |
+            ./gradlew --no-daemon :app:connectedDebugAndroidTest :app:assembleDebug
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb shell pm path com.ar1325.eidos
+            adb shell monkey -p com.ar1325.eidos 1
