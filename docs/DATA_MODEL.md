@@ -27,7 +27,7 @@ interpretation_confidence expresa confianza en la extracción o interpretación,
 Distinguir tiempo válido y tiempo de registro. Así puede consultarse qué se consideraba vigente en una fecha y cuándo EIDOS conoció una corrección.
 
 ## Revisiones
-Guardar autor (user o system), motivo, fecha, contenido versionado y evidencia. Restaurar una versión crea una nueva revisión; nunca reescribe el historial.
+Guardar autor (user o system), motivo, fecha, contenido versionado y evidencia. Restaurar una versión crea una nueva revisión; nunca reescribe el historial. Al editar una memoria, la revisión vigente anterior cierra su intervalo con el inicio de validez de la nueva; la nueva queda abierta. Un guardado sin cambios no genera una revisión artificial.
 
 ## Índices
 Índices por workspace, dominio, tipo, estado y fecha; por claves y tipo de relación; FTS5 para texto; vectores locales opcionales y hashes para deduplicación.
@@ -43,11 +43,11 @@ La primera implementación física ya existe en Room:
 - `workspaces`: espacios de memoria.
 - `sources`: procedencia y metadatos de origen.
 - `memories`: proyección actual con UUID estable, tipo, estado epistémico, confianza de interpretación, origen, marcas temporales y sensibilidad.
-- `memory_revisions`: snapshots inmutables por creación y edición.
+- `memory_revisions`: snapshots versionados con períodos de validez.
 - `memory_relationships`: enlaces tipados entre recuerdos, con estado.
 - `memory_evidence`: evidencia y localizadores vinculados a recuerdos y fuentes.
 - `app_settings`: configuración local versionable.
 
-La migración 1→2 conserva IDs, títulos, contenidos y fechas de los recuerdos existentes, genera UUIDs y crea una revisión inicial para cada registro. Cada edición posterior añade una revisión; el repositorio de conocimiento valida los extremos de las relaciones y las fuentes de evidencia antes de persistirlas. Las relaciones sugeridas permanecen propuestas hasta su revisión. El borrado físico de un recuerdo elimina revisiones, relaciones y evidencias mediante claves foráneas en cascada; las fuentes quedan desvinculadas de forma segura.
+La migración 1→2 conserva IDs, títulos, contenidos y fechas de los recuerdos existentes, genera UUIDs y crea una revisión inicial para cada registro. Cada edición posterior añade una revisión y cierra el intervalo de validez de la versión anterior dentro de la misma transacción; el repositorio de conocimiento valida los extremos de las relaciones y las fuentes de evidencia antes de persistirlas. Las relaciones sugeridas permanecen propuestas hasta su revisión. El borrado físico de un recuerdo elimina revisiones, relaciones y evidencias mediante claves foráneas en cascada; las fuentes quedan desvinculadas de forma segura.
 
 Este esquema es una primera base, no el modelo cognitivo completo. Aún faltan fragmentos, conceptos, afirmaciones, propuestas de aprendizaje, feedback, embeddings, FTS5 y herramientas de exportación/restauración.
