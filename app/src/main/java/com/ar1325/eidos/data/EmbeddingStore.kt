@@ -8,7 +8,6 @@ import com.ar1325.eidos.data.local.SourceChunkDao
 import com.ar1325.eidos.data.local.SourceChunkEmbeddingDao
 import com.ar1325.eidos.data.local.SourceChunkEmbeddingEntity
 import com.ar1325.eidos.data.local.SourceChunkEntity
-import java.text.Normalizer
 
 data class CurrentMemoryEmbedding(val memory: MemoryEntity, val vector: FloatArray)
 data class CurrentSourceChunkEmbedding(val chunk: SourceChunkEntity, val vector: FloatArray)
@@ -118,13 +117,7 @@ class EmbeddingStore(
             .getOrNull()
             ?.takeIf { vector -> vector.any { it != 0f } }
 
-    private fun memoryText(memory: MemoryEntity): String =
-        canonicalText(memory.title + "\n" + memory.content)
+    private fun memoryText(memory: MemoryEntity): String = EmbeddingText.memory(memory)
 
-    private fun chunkText(chunk: SourceChunkEntity): String = canonicalText(chunk.content)
-
-    private fun canonicalText(value: String): String =
-        Normalizer.normalize(value, Normalizer.Form.NFKC)
-            .replace(Regex("\\s+"), " ")
-            .trim()
+    private fun chunkText(chunk: SourceChunkEntity): String = EmbeddingText.sourceChunk(chunk)
 }
