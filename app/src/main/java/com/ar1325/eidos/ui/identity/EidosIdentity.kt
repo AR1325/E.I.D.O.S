@@ -1,6 +1,7 @@
 package com.ar1325.eidos.ui.identity
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -8,6 +9,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.ar1325.eidos.R
 import androidx.compose.ui.unit.dp
 
 private val Mineral = Color(0xFF76B7AA)
@@ -15,51 +19,16 @@ private val SoftLine = Color(0xFF54756F)
 private val QuietNode = Color(0xFFA6B6B0)
 
 /**
- * EIDOS identity mark: a compact branching structure whose points converge
- * into a quiet central node. Kept vector-native so it scales cleanly.
+ * Official EIDOS geometric mark supplied in the finalized brand artwork.
  */
 @Composable
 fun EidosMark(modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        fun p(x: Float, y: Float) = Offset(w * x, h * y)
-        val root = p(.50f, .83f)
-        val junction = p(.50f, .55f)
-        val left = p(.27f, .37f)
-        val right = p(.73f, .37f)
-        val upper = p(.50f, .16f)
-        val farLeft = p(.10f, .16f)
-        val farRight = p(.90f, .16f)
-
-        val branches = listOf(
-            root to junction,
-            junction to left,
-            junction to right,
-            junction to upper,
-            left to farLeft,
-            right to farRight,
-            left to p(.18f, .68f),
-            right to p(.82f, .68f),
-            upper to p(.36f, .04f),
-            upper to p(.64f, .04f)
-        )
-        branches.forEach { (a, b) ->
-            drawLine(SoftLine, a, b, strokeWidth = size.minDimension * .045f, cap = StrokeCap.Round)
-        }
-        listOf(root, junction, left, right, upper, farLeft, farRight,
-            p(.18f, .68f), p(.82f, .68f), p(.36f, .04f), p(.64f, .04f)
-        ).forEachIndexed { index, point ->
-            val radius = if (index == 1) size.minDimension * .085f else size.minDimension * .052f
-            drawCircle(if (index == 1 || index == 0) Mineral else QuietNode, radius, point)
-        }
-        drawCircle(
-            color = Mineral.copy(alpha = .18f),
-            radius = size.minDimension * .15f,
-            center = junction,
-            style = Stroke(width = size.minDimension * .018f)
-        )
-    }
+    Image(
+        painter = painterResource(R.drawable.eidos_brand_mark),
+        contentDescription = "Símbolo de EIDOS",
+        modifier = modifier,
+        contentScale = ContentScale.Fit
+    )
 }
 
 /**
