@@ -2,6 +2,7 @@ package com.ar1325.eidos.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -35,15 +36,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import com.ar1325.eidos.ui.theme.EidosPalette
+import com.ar1325.eidos.ui.identity.EidosMark
+import com.ar1325.eidos.ui.identity.EidosNetworkField
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ar1325.eidos.data.MemoryKnowledgeRepository
+import com.ar1325.eidos.data.RetrievalRepository
+import com.ar1325.eidos.data.RetrievalResult
 import com.ar1325.eidos.data.MemoryRepository
 import com.ar1325.eidos.data.LearningProposalRepository
 import com.ar1325.eidos.data.SourceRepository
 import com.ar1325.eidos.data.local.EpistemicStatuses
 import com.ar1325.eidos.data.local.MemoryEntity
+import com.ar1325.eidos.data.local.MemoryEvidenceEntity
 import com.ar1325.eidos.data.local.LearningProposalEntity
 import com.ar1325.eidos.data.local.ProposalStatuses
 import com.ar1325.eidos.data.local.MemoryRelationshipEntity
@@ -61,18 +68,25 @@ fun EidosApp(
     repository: MemoryRepository,
     knowledgeRepository: MemoryKnowledgeRepository,
     sourceRepository: SourceRepository,
-    learningProposalRepository: LearningProposalRepository
+    learningProposalRepository: LearningProposalRepository,
+    retrievalRepository: RetrievalRepository
 ) {
     var query by remember { mutableStateOf("") }
     var editorVisible by remember { mutableStateOf(false) }
     var historyVisible by remember { mutableStateOf(false) }
     var connectionsVisible by remember { mutableStateOf(false) }
+    var graphVisible by remember { mutableStateOf(false) }
+    var destination by remember { mutableStateOf(EidosDestination.HOME) }
     var editingMemory by remember { mutableStateOf<MemoryEntity?>(null) }
     var connectionError by remember { mutableStateOf<String?>(null) }
     var learningVisible by remember { mutableStateOf(false) }
     var correctionProposalId by remember { mutableStateOf<String?>(null) }
     var correctionNote by remember { mutableStateOf("") }
     var learningError by remember { mutableStateOf<String?>(null) }
+    var retrievalQuery by remember { mutableStateOf("") }
+    var retrievalLoading by remember { mutableStateOf(false) }
+    var retrievalResult by remember { mutableStateOf<RetrievalResult?>(null) }
+    var retrievalError by remember { mutableStateOf<String?>(null) }
 
     val revisionsFlow = remember(editingMemory?.id) {
         editingMemory?.let { repository.observeRevisions(it.id) }
@@ -85,6 +99,13 @@ fun EidosApp(
     }
     val relationships by (relationshipsFlow ?: flowOf<List<MemoryRelationshipEntity>>(emptyList()))
         .collectAsState(initial = emptyList())
+    val memoryEvidenceFlow = remember(editingMemory?.id) {
+        editingMemory?.let { knowledgeRepository.observeEvidence(it.id) }
+    }
+    val memoryEvidence by (memoryEvidenceFlow ?: flowOf<List<MemoryEvidenceEntity>>(emptyList()))
+        .collectAsState(initial = emptyList())
+    val graphRelationshipsFlow = remember { knowledgeRepository.observeAllRelationships() }
+    val graphRelationships by graphRelationshipsFlow.collectAsState(initial = emptyList())
 
     val memoriesFlow = remember(query) { repository.observeMemories(query) }
     val memories by memoriesFlow.collectAsState(initial = emptyList())
@@ -134,16 +155,24 @@ fun EidosApp(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = {
+            EidosBottomNavigation(
+                selected = destination,
+                onSelect = { destination = it }
+            )
+        },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = {
-                    editingMemory = null
-                    editorVisible = true
-                },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
-            ) {
-                Text("+", style = MaterialTheme.typography.headlineMedium)
+            if (destination == EidosDestination.HOME) {
+                FloatingActionButton(
+                    onClick = {
+                        editingMemory = null
+                        editorVisible = true
+                    },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ) {
+                    Text("+", style = MaterialTheme.typography.headlineMedium)
+                }
             }
         }
     ) { padding ->
@@ -153,8 +182,13 @@ fun EidosApp(
                 .padding(padding)
                 .padding(horizontal = 22.dp)
         ) {
-            Spacer(Modifier.size(28.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.size(22.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                EidosMark(modifier = Modifier.size(38.dp))
+                Spacer(Modifier.size(11.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         "EIDOS",
@@ -166,14 +200,8 @@ fun EidosApp(
                         "MEMORIA PERSONAL",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.secondary,
-                        letterSpacing = MaterialTheme.typography.labelSmall.letterSpacing * 1.4f
+                        letterSpacing = MaterialTheme.typography.labelSmall.letterSpacing * 1.15f
                     )
-                }
-                TextButton(onClick = { learningVisible = true }) {
-                    Text("APRENDIZAJE · " + pendingProposals.size)
-                }
-                TextButton(onClick = { sourceLibraryVisible = true }) {
-                    Text("FUENTES · " + sources.size)
                 }
                 Surface(
                     shape = RoundedCornerShape(50),
@@ -181,14 +209,48 @@ fun EidosApp(
                 ) {
                     Text(
                         "LOCAL",
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
+            Spacer(Modifier.size(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    modifier = Modifier.weight(1f).clickable { learningVisible = true },
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surface
+                ) {
+                    Text(
+                        "APRENDIZAJE · " + pendingProposals.size,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 11.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1
+                    )
+                }
+                Surface(
+                    modifier = Modifier.weight(1f).clickable { sourceLibraryVisible = true },
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surface
+                ) {
+                    Text(
+                        "FUENTES · " + sources.size,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 11.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1
+                    )
+                }
+            }
 
-            Spacer(Modifier.size(26.dp))
+            if (destination == EidosDestination.HOME) {
+            Spacer(Modifier.size(28.dp))
             Text(
                 "Un lugar para conectar lo que importa.",
                 style = MaterialTheme.typography.titleMedium,
@@ -215,6 +277,9 @@ fun EidosApp(
                     color = MaterialTheme.colorScheme.secondary,
                     fontWeight = FontWeight.SemiBold
                 )
+                TextButton(onClick = { destination = EidosDestination.EXPLORE }) {
+                    Text("EXPLORAR")
+                }
                 Spacer(Modifier.weight(1f))
                 Text(
                     memories.size.toString().padStart(2, '0'),
@@ -247,9 +312,112 @@ fun EidosApp(
                     item { Spacer(Modifier.size(82.dp)) }
                 }
             }
+            } else {
+                when (destination) {
+                    EidosDestination.HOME -> Unit
+                    EidosDestination.EXPLORE -> EidosGraphScreen(
+                        memories = allMemories,
+                        relationships = graphRelationships,
+                        onOpenMemory = { memory ->
+                            editingMemory = memory
+                            connectionError = null
+                            editorVisible = true
+                        }
+                    )
+                    EidosDestination.SOURCES -> EidosSourcesScreen(
+                        sources = sources,
+                        importing = sourceImporting,
+                        onImport = {
+                            documentPicker.launch(
+                                arrayOf("text/*", "application/json", "application/xml", "application/yaml", "application/x-yaml")
+                            )
+                        },
+                        onOpenSource = { source ->
+                            selectedSource = source
+                            sourceEvidenceMessage = null
+                            sourceEvidenceError = null
+                        }
+                    )
+                    EidosDestination.LEARNING -> EidosLearningScreen(
+                        proposals = pendingProposals,
+                        onAccept = { proposal ->
+                            scope.launch {
+                                runCatching {
+                                    learningProposalRepository.review(proposal.id, ProposalStatuses.ACCEPTED)
+                                }.onFailure { learningError = it.message ?: "No se pudo aceptar la propuesta." }
+                            }
+                        },
+                        onReject = { proposal ->
+                            scope.launch {
+                                runCatching {
+                                    learningProposalRepository.review(proposal.id, ProposalStatuses.REJECTED)
+                                }.onFailure { learningError = it.message ?: "No se pudo rechazar la propuesta." }
+                            }
+                        },
+                        onReviewDetails = { learningVisible = true }
+                    )
+                    EidosDestination.CONVERSATION -> EidosConversationScreen(
+                        query = retrievalQuery,
+                        onQueryChange = { value ->
+                            retrievalQuery = value
+                            retrievalResult = null
+                            retrievalError = null
+                        },
+                        isSearching = retrievalLoading,
+                        result = retrievalResult,
+                        errorMessage = retrievalError,
+                        onSearch = {
+                            val requestedQuery = retrievalQuery.trim()
+                            if (requestedQuery.isNotBlank() && !retrievalLoading) {
+                                scope.launch {
+                                    retrievalLoading = true
+                                    retrievalError = null
+                                    try {
+                                        retrievalResult = retrievalRepository.search(requestedQuery)
+                                    } catch (error: Exception) {
+                                        retrievalError = error.message ?: "No se pudo buscar en la memoria local."
+                                    } finally {
+                                        retrievalLoading = false
+                                    }
+                                }
+                            }
+                        },
+                        onOpenMemory = { memory ->
+                            editingMemory = memory
+                            connectionError = null
+                            editorVisible = true
+                        },
+                        onOpenSource = { sourceId ->
+                            scope.launch {
+                                try {
+                                    selectedSource = sourceRepository.findSource(sourceId)
+                                    sourceEvidenceMessage = null
+                                    sourceEvidenceError = null
+                                } catch (error: Exception) {
+                                    sourceErrorMessage = error.message ?: "No se pudo abrir la fuente."
+                                }
+                            }
+                        }
+                    )
+                }
+            }
         }
     }
 
+
+    if (graphVisible) {
+        EidosGraphDialog(
+            memories = allMemories,
+            relationships = graphRelationships,
+            onOpenMemory = { memory ->
+                graphVisible = false
+                editingMemory = memory
+                connectionError = null
+                editorVisible = true
+            },
+            onDismiss = { graphVisible = false }
+        )
+    }
 
     if (learningVisible) {
         LearningProposalsDialog(
@@ -370,6 +538,7 @@ fun EidosApp(
         MemoryEditorDialog(
             memory = editingMemory,
             revisions = revisions,
+            evidence = memoryEvidence,
             relationshipCount = relationships.size,
             onShowHistory = {
                 editorVisible = false
@@ -575,12 +744,14 @@ private fun MemoryCard(
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        )
+            containerColor = EidosPalette.GlassTint
+        ),
+        border = BorderStroke(1.dp, EidosPalette.GlassEdge)
     ) {
         Column(modifier = Modifier.padding(17.dp)) {
             Text(
                 memory.title,
+                modifier = Modifier.fillMaxWidth(),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface
@@ -589,22 +760,41 @@ private fun MemoryCard(
                 Spacer(Modifier.size(7.dp))
                 Text(
                     memory.content,
+                    modifier = Modifier.fillMaxWidth(),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 3
+                    maxLines = 4
                 )
             }
-            Spacer(Modifier.size(12.dp))
-            Text(
-                DateFormat.getDateTimeInstance(
-                    DateFormat.MEDIUM,
-                    DateFormat.SHORT
-                ).format(Date(memory.updatedAt)) +
-                    "  ·  " + memory.memoryType.replace('_', ' ').uppercase() +
-                        "  ·  " + epistemicStatusLabel(memory.epistemicStatus),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.secondary
-            )
+            Spacer(Modifier.size(13.dp))
+            androidx.compose.foundation.layout.FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(
+                    DateFormat.getDateTimeInstance(
+                        DateFormat.MEDIUM,
+                        DateFormat.SHORT
+                    ).format(Date(memory.updatedAt)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                Text("·", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary)
+                Text(
+                    memory.memoryType.replace('_', ' ').uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                Text("·", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary)
+                Text(
+                    epistemicStatusLabel(memory.epistemicStatus),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
         }
     }
 }
@@ -719,6 +909,7 @@ private fun MemoryHistoryDialog(
 private fun MemoryEditorDialog(
     memory: MemoryEntity?,
     revisions: List<MemoryRevisionEntity>,
+    evidence: List<MemoryEvidenceEntity>,
     relationshipCount: Int,
     onShowHistory: () -> Unit,
     onShowConnections: () -> Unit,
@@ -762,6 +953,48 @@ private fun MemoryEditorDialog(
                         TextButton(onClick = onShowConnections) {
                             Text("Conexiones · " + relationshipCount)
                         }
+                    }
+                    Text(
+                        "EVIDENCIA · " + evidence.size,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                    if (evidence.isNotEmpty()) {
+                        LazyColumn(
+                            modifier = Modifier.heightIn(max = 126.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            items(evidence, key = { it.id }) { item ->
+                                Card(
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = MaterialTheme.colorScheme.surface
+                                    )
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Text(
+                                            item.evidenceType.replace('_', ' ').uppercase() +
+                                                " · " + item.epistemicStatus.uppercase(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
+                                        Text(
+                                            item.excerpt ?: item.note ?: item.locator ?: "Evidencia vinculada",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 3
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Text(
+                            "Todavía no hay evidencia vinculada.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
                 DropdownMenu(

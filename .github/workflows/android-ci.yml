@@ -2,9 +2,9 @@ name: Android CI
 
 on:
   pull_request:
-    branches: [main, feature/android-foundation]
+    branches: [main, feature/android-foundation, feature/eidos-visual-identity]
   push:
-    branches: [main]
+    branches: [main, feature/eidos-visual-identity, feature/interactive-cognitive-graph]
   workflow_dispatch:
 
 permissions:
@@ -15,9 +15,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: Unit tests and debug APK
+  build-and-smoke:
+    name: Unit tests, migration tests and debug APK
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -37,35 +38,6 @@ jobs:
           sdkmanager "platforms;android-37.2" "build-tools;37.0.0"
       - name: Run unit tests and assemble debug APK
         run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: eidos-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14
-
-  migration:
-    name: Android migration and install smoke tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
-        with:
-          packages: ''
-      - name: Install Android SDK 37.2
-        run: |
-          sdkmanager "platforms;android-37.2" "build-tools;37.0.0"
       - name: Enable KVM for the emulator
         run: |
           if [ -e /dev/kvm ]; then
@@ -89,3 +61,21 @@ jobs:
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb shell pm path com.ar1325.eidos
             adb shell monkey -p com.ar1325.eidos 1
+      - name: Upload Android test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eidos-test-diagnostics
+          path: |
+            app/build/reports/androidTests/connected/debug/**
+            app/build/outputs/androidTest-results/connected/debug/**
+            app/build/test-results/testDebugUnitTest/**
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: eidos-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14

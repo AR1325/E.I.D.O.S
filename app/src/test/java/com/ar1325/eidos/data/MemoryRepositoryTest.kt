@@ -4,6 +4,7 @@ import com.ar1325.eidos.data.local.MemoryDao
 import com.ar1325.eidos.data.local.MemoryEntity
 import com.ar1325.eidos.data.local.MemoryRevisionDao
 import com.ar1325.eidos.data.local.MemoryRevisionEntity
+import androidx.sqlite.db.SupportSQLiteQuery
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -89,13 +90,14 @@ class MemoryRepositoryTest {
     }
 
     @Test
-    fun observeMemoriesNormalizesSearchQuery() {
+    fun observeMemoriesBuildsFullTextQuery() {
         val dao = FakeMemoryDao()
         val repository = repository(dao, FakeMemoryRevisionDao())
 
         repository.observeMemories("  CONTEXTO Personal  ")
 
-        assertEquals("contexto personal", dao.lastObservedQuery)
+        assertTrue(dao.lastObservedSql.orEmpty().contains("memories_fts MATCH ?"))
+        assertEquals(1, dao.lastObservedArgCount)
     }
 
     @Test
@@ -144,12 +146,15 @@ class MemoryRepositoryTest {
 
     private class FakeMemoryDao : MemoryDao {
         val memories = MutableStateFlow<List<MemoryEntity>>(emptyList())
-        var lastObservedQuery: String? = null
+        var lastObservedSql: String? = null
+            private set
+        var lastObservedArgCount: Int = 0
             private set
         private var nextId = 1L
 
-        override fun observeMemories(query: String): Flow<List<MemoryEntity>> {
-            lastObservedQuery = query
+        override fun observeMemories(query: SupportSQLiteQuery): Flow<List<MemoryEntity>> {
+            lastObservedSql = query.sql
+            lastObservedArgCount = query.argCount
             return memories.asStateFlow()
         }
 

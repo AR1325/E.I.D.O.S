@@ -7,6 +7,7 @@ import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ar1325.eidos.data.LearningProposalRepository
+import com.ar1325.eidos.data.RetrievalRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -33,7 +34,10 @@ class MemoryMigrationTest {
             .addMigrations(
                 EidosDatabase.MIGRATION_1_2,
                 EidosDatabase.MIGRATION_2_3,
-                EidosDatabase.MIGRATION_3_4
+                EidosDatabase.MIGRATION_3_4,
+                EidosDatabase.MIGRATION_4_5,
+                EidosDatabase.MIGRATION_5_6,
+                EidosDatabase.MIGRATION_6_7
             )
             .allowMainThreadQueries()
             .build()
@@ -46,6 +50,41 @@ class MemoryMigrationTest {
             assertNotNull(second)
             assertEquals("Migración", first?.title)
             assertEquals("Contenido que debe conservarse", first?.content)
+
+            database.query(
+                "SELECT rowid FROM memories_fts WHERE memories_fts MATCH ?",
+                arrayOf("\"contenido\"*")
+            ).use { cursor ->
+                assertTrue("El índice de texto completo debe encontrar el recuerdo migrado", cursor.moveToFirst())
+                assertEquals(7L, cursor.getLong(0))
+            }
+
+            database.memoryDao().update(
+                first!!.copy(title = "Memoria revisada", content = "Texto actualizado para indexación")
+            )
+            database.query(
+                "SELECT rowid FROM memories_fts WHERE memories_fts MATCH ?",
+                arrayOf("\"contenido\"*")
+            ).use { cursor ->
+                assertTrue("El índice debe retirar el contenido anterior", !cursor.moveToFirst())
+            }
+            database.query(
+                "SELECT rowid FROM memories_fts WHERE memories_fts MATCH ?",
+                arrayOf("\"actualizado\"*")
+            ).use { cursor ->
+                assertTrue("El índice debe incluir las ediciones", cursor.moveToFirst())
+                assertEquals(7L, cursor.getLong(0))
+            }
+            val secondToDelete = database.memoryDao().findById(8L)
+            assertNotNull(secondToDelete)
+            database.memoryDao().delete(secondToDelete!!)
+            database.query(
+                "SELECT rowid FROM memories_fts WHERE memories_fts MATCH ?",
+                arrayOf("\"segundo\"*")
+            ).use { cursor ->
+                assertTrue("El índice debe retirar recuerdos eliminados", !cursor.moveToFirst())
+            }
+
             assertEquals(100L, first?.createdAt)
             assertEquals(200L, first?.updatedAt)
             assertEquals(200L, first?.recordedAt)
@@ -98,6 +137,42 @@ class MemoryMigrationTest {
             assertEquals(1, chunks.size)
             assertEquals("Texto de prueba", chunks.single().content)
             assertEquals(15, chunks.single().charEnd)
+
+            database.query(
+                "SELECT rowid FROM source_chunks_fts WHERE source_chunks_fts MATCH ?",
+                arrayOf("\"prueba\"*")
+            ).use { cursor ->
+                assertTrue("El índice debe encontrar fragmentos de documentos", cursor.moveToFirst())
+            }
+            database.memoryEvidenceDao().insert(
+                MemoryEvidenceEntity(
+                    id = "retrieval-evidence",
+                    memoryId = 7L,
+                    sourceId = source.id,
+                    evidenceType = "excerpt",
+                    locator = "chars:0-15",
+                    excerpt = "Texto de prueba",
+                    note = null,
+                    epistemicStatus = EpistemicStatuses.OBSERVED,
+                    createdAt = 350L
+                )
+            )
+            val retrieval = RetrievalRepository(database.retrievalDao()).search("prueba")
+            assertEquals(1, retrieval.sourceMatches.size)
+            assertEquals("legacy.txt", retrieval.sourceMatches.single().sourceName)
+            assertEquals(listOf(7L), retrieval.sourceLinkedMemories.map { it.id })
+
+            assertEquals(1, database.sourceChunkDao().deleteById("migration-chunk"))
+            database.query(
+                "SELECT rowid FROM source_chunks_fts WHERE source_chunks_fts MATCH ?",
+                arrayOf("\"prueba\"*")
+            ).use { cursor ->
+                assertTrue("El índice debe retirar fragmentos eliminados", !cursor.moveToFirst())
+            }
+
+            val retrievalAfterDelete = RetrievalRepository(database.retrievalDao()).search("prueba")
+            assertTrue(retrievalAfterDelete.sourceMatches.isEmpty())
+            assertTrue(retrievalAfterDelete.sourceLinkedMemories.isEmpty())
 
             val proposal = LearningProposalEntity(
                 id = "proposal-migration",

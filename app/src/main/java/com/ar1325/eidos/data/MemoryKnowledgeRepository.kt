@@ -22,6 +22,9 @@ class MemoryKnowledgeRepository(
     fun observeRelationships(memoryId: Long): Flow<List<MemoryRelationshipEntity>> =
         relationshipDao.observeForMemory(memoryId)
 
+    fun observeAllRelationships(): Flow<List<MemoryRelationshipEntity>> =
+        relationshipDao.observeAll()
+
     fun observeEvidence(memoryId: Long): Flow<List<MemoryEvidenceEntity>> =
         evidenceDao.observeForMemory(memoryId)
 

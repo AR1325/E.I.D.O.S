@@ -10,6 +10,7 @@ import com.ar1325.eidos.data.MemoryRepository
 import com.ar1325.eidos.data.LearningProposalRepository
 import com.ar1325.eidos.data.RoomTransactionRunner
 import com.ar1325.eidos.data.SourceRepository
+import com.ar1325.eidos.data.RetrievalRepository
 import com.ar1325.eidos.data.local.EidosDatabase
 
 class EidosApplication : Application() {
@@ -25,6 +26,9 @@ class EidosApplication : Application() {
     lateinit var learningProposalRepository: LearningProposalRepository
         private set
 
+    lateinit var retrievalRepository: RetrievalRepository
+        private set
+
     override fun onCreate() {
         super.onCreate()
         val database = Room.databaseBuilder(
@@ -35,10 +39,15 @@ class EidosApplication : Application() {
             .addMigrations(
                 EidosDatabase.MIGRATION_1_2,
                 EidosDatabase.MIGRATION_2_3,
-                EidosDatabase.MIGRATION_3_4
+                EidosDatabase.MIGRATION_3_4,
+                EidosDatabase.MIGRATION_4_5,
+                EidosDatabase.MIGRATION_5_6,
+                EidosDatabase.MIGRATION_6_7
             )
             .addCallback(object : RoomDatabase.Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) {
+                    EidosDatabase.createMemorySearchIndex(db)
+                    EidosDatabase.createSourceChunkSearchIndex(db)
                     val now = System.currentTimeMillis()
                     db.execSQL(
                         "INSERT INTO workspaces (id, name, createdAt, updatedAt) " +
@@ -71,6 +80,10 @@ class EidosApplication : Application() {
         learningProposalRepository = LearningProposalRepository(
             proposalDao = database.learningProposalDao(),
             memoryDao = database.memoryDao()
+        )
+
+        retrievalRepository = RetrievalRepository(
+            dao = database.retrievalDao()
         )
     }
 }

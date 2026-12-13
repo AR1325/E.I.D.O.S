@@ -16,7 +16,8 @@ class MainActivity : ComponentActivity() {
                     repository = app.memoryRepository,
                     knowledgeRepository = app.memoryKnowledgeRepository,
                     sourceRepository = app.sourceRepository,
-                    learningProposalRepository = app.learningProposalRepository
+                    learningProposalRepository = app.learningProposalRepository,
+                    retrievalRepository = app.retrievalRepository
                 )
             }
         }

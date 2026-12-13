@@ -5,20 +5,15 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.RawQuery
+import androidx.sqlite.db.SupportSQLiteQuery
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface MemoryDao {
-    @Query(
-        """
-        SELECT * FROM memories
-        WHERE deletedAt IS NULL
-          AND (:query = '' OR normalizedContent LIKE '%' || :query || '%')
-        ORDER BY updatedAt DESC
-        """
-    )
-    fun observeMemories(query: String): Flow<List<MemoryEntity>>
+    @RawQuery(observedEntities = [MemoryEntity::class])
+    fun observeMemories(query: SupportSQLiteQuery): Flow<List<MemoryEntity>>
 
     @Query("SELECT * FROM memories WHERE id = :id AND deletedAt IS NULL LIMIT 1")
     suspend fun findById(id: Long): MemoryEntity?
@@ -55,6 +50,9 @@ interface SourceChunkDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertAll(chunks: List<SourceChunkEntity>)
+
+    @Query("DELETE FROM source_chunks WHERE id = :id")
+    suspend fun deleteById(id: String): Int
 }
 
 @Dao
@@ -87,6 +85,9 @@ interface MemoryRelationshipDao {
             "ORDER BY createdAt DESC"
     )
     fun observeForMemory(memoryId: Long): Flow<List<MemoryRelationshipEntity>>
+
+    @Query("SELECT * FROM memory_relationships ORDER BY createdAt DESC")
+    fun observeAll(): Flow<List<MemoryRelationshipEntity>>
 
     @Query("SELECT * FROM memory_relationships WHERE id = :relationshipId LIMIT 1")
     suspend fun findById(relationshipId: String): MemoryRelationshipEntity?

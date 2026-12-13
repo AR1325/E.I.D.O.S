@@ -90,5 +90,11 @@ class SourceRepositoryTest {
         override suspend fun insertAll(chunks: List<SourceChunkEntity>) {
             items.value = items.value + chunks
         }
+
+        override suspend fun deleteById(id: String): Int {
+            val before = items.value.size
+            items.value = items.value.filterNot { it.id == id }
+            return before - items.value.size
+        }
     }
 }
