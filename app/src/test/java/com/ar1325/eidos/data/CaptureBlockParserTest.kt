@@ -7,12 +7,12 @@ class CaptureBlockParserTest {
     @Test
     fun splitsOnBlankLinesAndPreservesParagraphsInsideEachBlock() {
         val blocks = parseCaptureBlocks(
-            "Primera idea\\nContinúa aquí\\n  \\n\\nSegunda idea\\n\\n\\nTercera idea"
+            "Primera idea\nContinúa aquí\n  \n\nSegunda idea\n\n\nTercera idea"
         )
 
         assertEquals(
             listOf(
-                "Primera idea\\nContinúa aquí",
+                "Primera idea\nContinúa aquí",
                 "Segunda idea",
                 "Tercera idea"
             ),
@@ -22,7 +22,7 @@ class CaptureBlockParserTest {
 
     @Test
     fun supportsWindowsLineEndingsAndIgnoresEmptyInput() {
-        assertEquals(listOf("Uno", "Dos"), parseCaptureBlocks(" Uno\\r\\n\\r\\n Dos "))
-        assertEquals(emptyList<String>(), parseCaptureBlocks(" \\n\\t "))
+        assertEquals(listOf("Uno", "Dos"), parseCaptureBlocks(" Uno\r\n\r\n Dos "))
+        assertEquals(emptyList<String>(), parseCaptureBlocks(" \n\t "))
     }
 }

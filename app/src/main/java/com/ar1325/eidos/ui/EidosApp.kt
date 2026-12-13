@@ -948,7 +948,7 @@ private fun CaptureBatchDialog(
                     minLines = 5,
                     maxLines = 10,
                     label = { Text("Tus ideas") },
-                    placeholder = { Text("Quiero investigar modelos locales...\\n\\nTambién tengo una idea para NEXUS...") }
+                    placeholder = { Text("Quiero investigar modelos locales...\n\nTambién tengo una idea para NEXUS...") }
                 )
                 Text(
                     blocks.size.toString() + if (blocks.size == 1) " bloque detectado" else " bloques detectados",
