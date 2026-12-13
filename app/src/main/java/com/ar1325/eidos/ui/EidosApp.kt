@@ -1,5 +1,7 @@
 package com.ar1325.eidos.ui
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -40,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import com.ar1325.eidos.ui.theme.EidosPalette
 import com.ar1325.eidos.ui.identity.EidosMark
 import com.ar1325.eidos.ui.identity.EidosNetworkField
@@ -50,6 +53,7 @@ import com.ar1325.eidos.data.MemoryKnowledgeRepository
 import com.ar1325.eidos.data.AndroidLocalEmbeddingModelInstaller
 import com.ar1325.eidos.data.EmbeddingIndexingService
 import com.ar1325.eidos.data.EmbeddingIndexProgress
+import com.ar1325.eidos.data.EmbeddingModelCatalog
 import com.ar1325.eidos.data.HybridRetrievalRepository
 import com.ar1325.eidos.data.HybridRetrievalResult
 import com.ar1325.eidos.data.LocalModelAssetVerification
@@ -163,6 +167,16 @@ fun EidosApp(
     var localModelIndexProgress by remember { mutableStateOf<EmbeddingIndexProgress?>(null) }
     var localModelIndexJob by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    fun openModelAssetDownload(url: String, assetLabel: String) {
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            localModelError = null
+            localModelMessage = "Se abrió el navegador para descargar $assetLabel. Al terminar, vuelve aquí y selecciónalo."
+        } catch (error: Exception) {
+            localModelError = error.message ?: "No se pudo abrir el navegador para $assetLabel."
+        }
+    }
     LaunchedEffect(localEmbeddingModelInstaller) {
         try {
             localModelVerification = localEmbeddingModelInstaller.verify()
@@ -520,7 +534,19 @@ fun EidosApp(
                             }
                         },
                         onChooseModel = { modelAssetPicker.launch(arrayOf("application/octet-stream", "application/x-onnx", "*/*")) },
-                        onChooseTokenizer = { tokenizerAssetPicker.launch(arrayOf("application/json", "text/plain", "*/*")) }
+                        onChooseTokenizer = { tokenizerAssetPicker.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                        onDownloadModel = {
+                            openModelAssetDownload(
+                                EmbeddingModelCatalog.MULTILINGUAL_E5_SMALL_MODEL_URL,
+                                "modelo ONNX multilingual-e5-small"
+                            )
+                        },
+                        onDownloadTokenizer = {
+                            openModelAssetDownload(
+                                EmbeddingModelCatalog.MULTILINGUAL_E5_SMALL_TOKENIZER_URL,
+                                "tokenizer multilingual-e5-small"
+                            )
+                        }
                     )
                     EidosDestination.LEARNING -> EidosLearningScreen(
                         proposals = pendingProposals,
