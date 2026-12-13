@@ -11,6 +11,7 @@ import com.ar1325.eidos.data.MemoryRepository
 import com.ar1325.eidos.data.EmbeddingStore
 import com.ar1325.eidos.data.EmbeddingIndexingService
 import com.ar1325.eidos.data.LocalEmbeddingRuntimeFactory
+import com.ar1325.eidos.data.AndroidLocalEmbeddingModelInstaller
 import com.ar1325.eidos.data.LocalEmbeddingProvider
 import com.ar1325.eidos.data.LearningProposalRepository
 import com.ar1325.eidos.data.RoomTransactionRunner
@@ -39,6 +40,9 @@ class EidosApplication : Application() {
     lateinit var embeddingStore: EmbeddingStore
         private set
 
+    lateinit var localEmbeddingModelInstaller: AndroidLocalEmbeddingModelInstaller
+        private set
+
 
     /** Creates an optional local CPU embedding provider when a verified model package exists. */
     fun createSemanticEmbeddingProvider(): LocalEmbeddingProvider =
@@ -58,6 +62,7 @@ class EidosApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        localEmbeddingModelInstaller = AndroidLocalEmbeddingModelInstaller(applicationContext)
         database = Room.databaseBuilder(
             applicationContext,
             EidosDatabase::class.java,
