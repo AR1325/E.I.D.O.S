@@ -88,6 +88,9 @@ interface MemoryRelationshipDao {
     )
     fun observeForMemory(memoryId: Long): Flow<List<MemoryRelationshipEntity>>
 
+    @Query("SELECT * FROM memory_relationships ORDER BY createdAt DESC")
+    fun observeAll(): Flow<List<MemoryRelationshipEntity>>
+
     @Query("SELECT * FROM memory_relationships WHERE id = :relationshipId LIMIT 1")
     suspend fun findById(relationshipId: String): MemoryRelationshipEntity?
 
