@@ -71,6 +71,7 @@ fun EidosApp(
     var editorVisible by remember { mutableStateOf(false) }
     var historyVisible by remember { mutableStateOf(false) }
     var connectionsVisible by remember { mutableStateOf(false) }
+    var graphVisible by remember { mutableStateOf(false) }
     var editingMemory by remember { mutableStateOf<MemoryEntity?>(null) }
     var connectionError by remember { mutableStateOf<String?>(null) }
     var learningVisible by remember { mutableStateOf(false) }
@@ -89,6 +90,8 @@ fun EidosApp(
     }
     val relationships by (relationshipsFlow ?: flowOf<List<MemoryRelationshipEntity>>(emptyList()))
         .collectAsState(initial = emptyList())
+    val graphRelationshipsFlow = remember { knowledgeRepository.observeAllRelationships() }
+    val graphRelationships by graphRelationshipsFlow.collectAsState(initial = emptyList())
 
     val memoriesFlow = remember(query) { repository.observeMemories(query) }
     val memories by memoriesFlow.collectAsState(initial = emptyList())
@@ -251,6 +254,9 @@ fun EidosApp(
                     color = MaterialTheme.colorScheme.secondary,
                     fontWeight = FontWeight.SemiBold
                 )
+                TextButton(onClick = { graphVisible = true }) {
+                    Text("EXPLORAR")
+                }
                 Spacer(Modifier.weight(1f))
                 Text(
                     memories.size.toString().padStart(2, '0'),
@@ -286,6 +292,20 @@ fun EidosApp(
         }
     }
 
+
+    if (graphVisible) {
+        EidosGraphDialog(
+            memories = allMemories,
+            relationships = graphRelationships,
+            onOpenMemory = { memory ->
+                graphVisible = false
+                editingMemory = memory
+                connectionError = null
+                editorVisible = true
+            },
+            onDismiss = { graphVisible = false }
+        )
+    }
 
     if (learningVisible) {
         LearningProposalsDialog(
