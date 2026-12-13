@@ -28,10 +28,13 @@ interface RetrievalDao {
     suspend fun findSourceChunks(chunkIds: List<String>): List<SourceChunkSearchRow>
 
     @Query(
-        "SELECT * FROM memory_relationships " +
-            "WHERE status != 'rejected' AND " +
-            "(fromMemoryId IN (:memoryIds) OR toMemoryId IN (:memoryIds)) " +
-            "ORDER BY createdAt DESC"
+        "SELECT relationships.* FROM memory_relationships AS relationships " +
+            "INNER JOIN memories AS source_memory ON source_memory.id = relationships.fromMemoryId " +
+            "INNER JOIN memories AS target_memory ON target_memory.id = relationships.toMemoryId " +
+            "WHERE relationships.status != 'rejected' AND source_memory.sensitive = 0 " +
+            "AND target_memory.sensitive = 0 AND " +
+            "(relationships.fromMemoryId IN (:memoryIds) OR relationships.toMemoryId IN (:memoryIds)) " +
+            "ORDER BY relationships.createdAt DESC"
     )
     suspend fun findRelationships(memoryIds: List<Long>): List<MemoryRelationshipEntity>
 

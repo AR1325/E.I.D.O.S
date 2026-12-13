@@ -285,6 +285,7 @@ abstract class EidosDatabase : RoomDatabase() {
                 rebuildMemorySearchIndex(database)
                 rebuildSourceChunkSearchIndex(database)
                 createEmbeddingInvalidationTriggers(database)
+                createSourceSensitiveInvalidationTrigger(database)
             }
         }
 
@@ -302,6 +303,9 @@ abstract class EidosDatabase : RoomDatabase() {
                     "WHEN old.content != new.content " +
                     "BEGIN DELETE FROM source_chunk_embeddings WHERE chunkId = new.id; END"
             )
+        }
+
+        fun createSourceSensitiveInvalidationTrigger(database: SupportSQLiteDatabase) {
             database.execSQL(
                 "CREATE TRIGGER IF NOT EXISTS source_sensitive_embeddings_invalidate " +
                     "AFTER UPDATE OF sensitive ON sources " +

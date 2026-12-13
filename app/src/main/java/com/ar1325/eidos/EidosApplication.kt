@@ -82,7 +82,7 @@ class EidosApplication : Application() {
     }
 
 
-    /** Builds an opt-in hybrid retriever; the caller owns and must unload its local session. */
+    /** Builds an opt-in hybrid retriever backed by the application-owned local provider. */
     suspend fun createHybridRetrievalRepository(): HybridRetrievalRepository {
         check(::database.isInitialized) { "La base de datos aún no está inicializada." }
         val indexingService = createSemanticIndexingService()
@@ -121,6 +121,7 @@ class EidosApplication : Application() {
                     EidosDatabase.createMemorySearchIndex(db)
                     EidosDatabase.createSourceChunkSearchIndex(db)
                     EidosDatabase.createEmbeddingInvalidationTriggers(db)
+                    EidosDatabase.createSourceSensitiveInvalidationTrigger(db)
                     val now = System.currentTimeMillis()
                     db.execSQL(
                         "INSERT INTO workspaces (id, name, createdAt, updatedAt) " +

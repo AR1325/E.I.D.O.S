@@ -30,7 +30,7 @@ class MemoryRepository(
         val sql = if (expression.isBlank()) {
             "SELECT * FROM memories WHERE deletedAt IS NULL ORDER BY updatedAt DESC"
         } else {
-            "SELECT * FROM memories WHERE deletedAt IS NULL AND id IN (" +
+            "SELECT * FROM memories WHERE deletedAt IS NULL AND sensitive = 0 AND id IN (" +
                 "SELECT rowid FROM memories_fts WHERE memories_fts MATCH ?) " +
                 "ORDER BY updatedAt DESC"
         }
