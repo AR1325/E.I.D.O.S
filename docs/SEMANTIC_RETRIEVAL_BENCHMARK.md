@@ -96,3 +96,15 @@ Run query tests at 100, 1,000 and 5,000 indexed entities, including mixed memory
 - Memory usage, latency and thermal behaviour remain acceptable on the A55 during a sustained session.
 
 Until these gates pass, EIDOS continues to use the validated lexical + evidence + graph retrieval path as its reliable baseline.
+
+## Current implementation snapshot (draft PR #6)
+The storage and provider boundary are now present in the application branch:
+- Room schema v8 adds `memory_embeddings` and `source_chunk_embeddings`, keyed by entity + model ID + immutable model revision. Both tables retain dimension, float32 little-endian bytes, canonical source-text SHA-256 and timestamp.
+- Foreign keys cascade when a memory or source chunk is deleted. The v1→v8 migration test exercises the new rows and cascade behaviour.
+- `EmbeddingVectorCodec` encodes/decodes float32 vectors, rejects invalid dimensions/non-finite values, calculates cosine similarity and provides SHA-256 hashing.
+- `EmbeddingStore` checks source hashes before returning vectors, rejects indexing of sensitive memories, and verifies the source snapshot again after inference to avoid attaching a stale vector to edited content.
+- `LocalEmbeddingProvider` and `EmbeddingIndexingService` define the local inference contract, including model revision, dimension, token limit, query/passage prefixes and result validation.
+
+Still deliberately not implemented: an ONNX Runtime provider, tokenizer/model assets, background bulk indexing, vector candidate search, reciprocal-rank fusion or generated answer synthesis. The app does not yet perform semantic inference. Do not infer performance or retrieval-quality results from the storage tests.
+
+Model files must remain outside Git. Select an ARM-compatible, CPU-optimized E5 export only after measuring the exact artifact on the physical A55; a desktop-specific quantized file is not an acceptable substitute.
