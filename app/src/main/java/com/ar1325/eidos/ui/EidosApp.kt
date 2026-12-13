@@ -302,7 +302,7 @@ fun EidosApp(
                         letterSpacing = MaterialTheme.typography.headlineMedium.letterSpacing
                     )
                     Text(
-                        "MEMORIA PERSONAL",
+                        "INTELLIGENCE APPLICATION",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.secondary,
                         letterSpacing = MaterialTheme.typography.labelSmall.letterSpacing * 1.15f
