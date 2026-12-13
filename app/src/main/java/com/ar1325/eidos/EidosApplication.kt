@@ -37,11 +37,13 @@ class EidosApplication : Application() {
                 EidosDatabase.MIGRATION_2_3,
                 EidosDatabase.MIGRATION_3_4,
                 EidosDatabase.MIGRATION_4_5,
-                EidosDatabase.MIGRATION_5_6
+                EidosDatabase.MIGRATION_5_6,
+                EidosDatabase.MIGRATION_6_7
             )
             .addCallback(object : RoomDatabase.Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) {
                     EidosDatabase.createMemorySearchIndex(db)
+                    EidosDatabase.createSourceChunkSearchIndex(db)
                     val now = System.currentTimeMillis()
                     db.execSQL(
                         "INSERT INTO workspaces (id, name, createdAt, updatedAt) " +
