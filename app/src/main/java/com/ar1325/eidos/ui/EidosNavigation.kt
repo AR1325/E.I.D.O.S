@@ -390,7 +390,9 @@ internal fun EidosSourcesScreen(
     modelTestError: String?,
     onTestModel: () -> Unit,
     onChooseModel: () -> Unit,
-    onChooseTokenizer: () -> Unit
+    onChooseTokenizer: () -> Unit,
+    onDownloadModel: () -> Unit,
+    onDownloadTokenizer: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("BIBLIOTECA DE FUENTES", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
@@ -426,12 +428,21 @@ internal fun EidosSourcesScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                Text("DESCARGA OFICIAL · ARCHIVOS FIJADOS POR REVISIÓN", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onDownloadModel, enabled = !modelImporting && !isIndexing) {
+                        Text("Descargar ONNX · 118 MB")
+                    }
+                    OutlinedButton(onClick = onDownloadTokenizer, enabled = !modelImporting && !isIndexing) {
+                        Text("Tokenizer · 17 MB")
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = onChooseModel, enabled = !modelImporting && !isIndexing) {
-                        Text("Elegir modelo ONNX")
+                        Text("Seleccionar ONNX")
                     }
                     OutlinedButton(onClick = onChooseTokenizer, enabled = !modelImporting && !isIndexing) {
-                        Text("Elegir tokenizer")
+                        Text("Seleccionar tokenizer")
                     }
                 }
                 if (modelVerification?.isReady == true && !isIndexing) {
@@ -478,7 +489,7 @@ internal fun EidosSourcesScreen(
                     Text(modelTestError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
                 Text(
-                    "Archivos requeridos: onnx/model_quantized.onnx (118 MB) y tokenizer.json (17 MB). Descárgalos manualmente; EIDOS no realiza descargas ni necesita permiso de Internet. Cada archivo se verifica antes de reemplazar la copia privada.",
+                    "Las descargas se abren en el navegador del sistema desde la revisión oficial fijada. Al terminar, vuelve aquí, selecciona cada archivo desde Descargas y EIDOS verificará su SHA-256 antes de copiarlo al almacenamiento privado. La app no descarga archivos ni solicita permiso de Internet.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
