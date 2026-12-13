@@ -150,3 +150,27 @@ The test emits one `RESULT` line per corpus size. Keep the complete output with 
 
 This benchmark measures only in-memory cosine ranking and the page-retention algorithm. It does not include Room cursor/query latency, BLOB decoding, ONNX query embedding, UI work, or source metadata resolution. A separate Room-backed end-to-end benchmark is required before making product performance claims.
 
+## Reproducing the Room-backed Galaxy A55 benchmark
+
+The Room-backed instrumentation test is `com.ar1325.eidos.data.RoomSemanticRetrievalBenchmarkTest`. It seeds 10,000 synthetic memory rows in an in-memory Room database, indexes deterministic 384-dimensional vectors at corpus sizes 100, 1,000, 5,000 and 10,000, then compares:
+- the existing all-at-once `EmbeddingStore.currentMemoryEmbeddings` path plus exact ranking;
+- the paged `currentMemoryEmbeddingsPage` path plus bounded global top-K ranking.
+
+It includes Room query execution, entity resolution, content-hash validation, BLOB decoding and cosine ranking. It excludes ONNX query embedding, source-chunk retrieval, disk-backed database I/O, and UI rendering. The separate `SemanticRetrievalBenchmarkTest` isolates the in-memory ranking kernel.
+
+Run on the physical Galaxy A55 with USB debugging enabled:
+
+```bash
+./gradlew :app:connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=com.ar1325.eidos.data.RoomSemanticRetrievalBenchmarkTest
+```
+
+Collect the measurements:
+
+```bash
+adb logcat -c
+adb logcat -s EIDOS_ROOM_BENCH:I
+```
+
+Preserve the full output with the device model, Android build, app commit, and battery/thermal conditions. This is an in-memory Room benchmark, not a disk-backed production benchmark. It gives a repeatable comparison of DAO, validation, decode and ranking overhead without mixing in unpredictable flash storage latency.
+
