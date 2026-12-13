@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,6 +30,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -72,7 +80,8 @@ internal fun EidosBottomNavigation(
 internal fun EidosGraphScreen(
     memories: List<MemoryEntity>,
     relationships: List<MemoryRelationshipEntity>,
-    onOpenMemory: (MemoryEntity) -> Unit
+    onOpenMemory: (MemoryEntity) -> Unit,
+    onManageConnections: (MemoryEntity) -> Unit
 ) {
     val memoryById = memories.associateBy { it.id }
     val edges = relationships.filter {
@@ -82,13 +91,18 @@ internal fun EidosGraphScreen(
     }
     val confirmedColor = MaterialTheme.colorScheme.primary
     val proposedColor = MaterialTheme.colorScheme.tertiary
+    var selectedMemoryId by remember(memories) { mutableStateOf<Long?>(null) }
+    var zoom by remember(memories) { mutableFloatStateOf(1f) }
+    var panOffset by remember(memories) { mutableStateOf(Offset.Zero) }
+    val selectedMemory = memories.firstOrNull { it.id == selectedMemoryId }
+
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("MAPA COGNITIVO", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
         Text(
-            "Una estructura construida con tus recuerdos y sus relaciones.",
+            "Explora tus recuerdos y las relaciones que los conectan.",
             style = MaterialTheme.typography.titleMedium
         )
         Text(
@@ -99,33 +113,81 @@ internal fun EidosGraphScreen(
         if (memories.isEmpty()) {
             Text("Todavía no hay recuerdos para representar.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            Box(
-                modifier = Modifier.fillMaxWidth().height(260.dp)
+            Surface(
+                modifier = Modifier.fillMaxWidth().height(280.dp),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface
             ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val count = memories.size
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(memories) {
+                            detectTapGestures { tap ->
+                                val center = Offset(size.width / 2f, size.height / 2f)
+                                val radius = minOf(size.width, size.height) * 0.34f
+                                val positions = memories.mapIndexed { index, _ ->
+                                    if (memories.size == 1) center
+                                    else {
+                                        val angle = -PI / 2.0 + (2.0 * PI * index / memories.size)
+                                        Offset(
+                                            center.x + cos(angle).toFloat() * radius,
+                                            center.y + sin(angle).toFloat() * radius
+                                        )
+                                    }
+                                }
+                                val nearest = memories.indices.minByOrNull { index ->
+                                    val point = positions[index]
+                                    val transformed = Offset(
+                                        center.x + (point.x - center.x) * zoom + panOffset.x,
+                                        center.y + (point.y - center.y) * zoom + panOffset.y
+                                    )
+                                    (transformed - tap).getDistance()
+                                }
+                                if (nearest != null) {
+                                    val point = positions[nearest]
+                                    val transformed = Offset(
+                                        center.x + (point.x - center.x) * zoom + panOffset.x,
+                                        center.y + (point.y - center.y) * zoom + panOffset.y
+                                    )
+                                    if ((transformed - tap).getDistance() <= 30.dp.toPx()) {
+                                        selectedMemoryId = memories[nearest].id
+                                    }
+                                }
+                            }
+                        }
+                        .pointerInput(memories) {
+                            detectTransformGestures { _, panChange, zoomChange, _ ->
+                                zoom = (zoom * zoomChange).coerceIn(0.7f, 3f)
+                                panOffset += panChange
+                            }
+                        }
+                ) {
                     val center = Offset(size.width / 2f, size.height / 2f)
                     val radius = minOf(size.width, size.height) * 0.34f
-                    val positions = memories.mapIndexed { index, memory ->
-                        if (count == 1) center
+                    val positions = memories.mapIndexed { index, _ ->
+                        if (memories.size == 1) center
                         else {
-                            val angle = -PI / 2.0 + (2.0 * PI * index / count)
+                            val angle = -PI / 2.0 + (2.0 * PI * index / memories.size)
                             Offset(
                                 center.x + cos(angle).toFloat() * radius,
                                 center.y + sin(angle).toFloat() * radius
                             )
                         }
                     }
+                    fun transformed(point: Offset) = Offset(
+                        center.x + (point.x - center.x) * zoom + panOffset.x,
+                        center.y + (point.y - center.y) * zoom + panOffset.y
+                    )
                     val indexById = memories.mapIndexed { index, memory -> memory.id to index }.toMap()
                     edges.forEach { edge ->
                         val from = positions[indexById[edge.fromMemoryId] ?: return@forEach]
                         val to = positions[indexById[edge.toMemoryId] ?: return@forEach]
                         drawLine(
                             color = if (edge.status == RelationshipStatuses.PROPOSED)
-                                proposedColor.copy(alpha = 0.65f)
-                            else confirmedColor.copy(alpha = 0.72f),
-                            start = from,
-                            end = to,
+                                proposedColor.copy(alpha = 0.72f)
+                            else confirmedColor.copy(alpha = 0.78f),
+                            start = transformed(from),
+                            end = transformed(to),
                             strokeWidth = 2.dp.toPx(),
                             cap = StrokeCap.Round,
                             pathEffect = if (edge.status == RelationshipStatuses.PROPOSED)
@@ -134,16 +196,98 @@ internal fun EidosGraphScreen(
                         )
                     }
                     positions.forEachIndexed { index, point ->
-                        drawCircle(
-                            color = confirmedColor.copy(alpha = 0.16f),
-                            radius = 15.dp.toPx(),
-                            center = point
-                        )
+                        val selected = memories[index].id == selectedMemoryId
+                        val location = transformed(point)
+                        if (selected) {
+                            drawCircle(
+                                color = confirmedColor.copy(alpha = 0.22f),
+                                radius = 22.dp.toPx(),
+                                center = location
+                            )
+                            drawCircle(
+                                color = confirmedColor.copy(alpha = 0.95f),
+                                radius = 11.dp.toPx(),
+                                center = location,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
+                            )
+                        } else {
+                            drawCircle(
+                                color = confirmedColor.copy(alpha = 0.16f),
+                                radius = 15.dp.toPx(),
+                                center = location
+                            )
+                        }
                         drawCircle(
                             color = confirmedColor,
-                            radius = 6.dp.toPx(),
-                            center = point
+                            radius = if (selected) 7.dp.toPx() else 6.dp.toPx(),
+                            center = location
                         )
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    "Pellizca para ampliar · arrastra para mover · toca un nodo",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    "${(zoom * 100).toInt()}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        zoom = 1f
+                        panOffset = Offset.Zero
+                    },
+                    enabled = zoom != 1f || panOffset != Offset.Zero
+                ) {
+                    Text("Centrar mapa")
+                }
+                OutlinedButton(
+                    onClick = { selectedMemoryId = null },
+                    enabled = selectedMemory != null
+                ) {
+                    Text("Quitar selección")
+                }
+            }
+            if (selectedMemory != null) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Text("RECUERDO SELECCIONADO", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                        Text(selectedMemory.title, style = MaterialTheme.typography.titleMedium)
+                        if (selectedMemory.content.isNotBlank()) {
+                            Text(
+                                selectedMemory.content,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 3
+                            )
+                        }
+                        Text(
+                            edges.count { it.fromMemoryId == selectedMemory.id || it.toMemoryId == selectedMemory.id }.toString() + " conexiones",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                        Button(onClick = { onManageConnections(selectedMemory) }) {
+                            Text("Gestionar conexiones")
+                        }
+                        OutlinedButton(onClick = { onOpenMemory(selectedMemory) }) {
+                            Text("Abrir recuerdo")
+                        }
                     }
                 }
             }
@@ -162,8 +306,14 @@ internal fun EidosGraphScreen(
                 items(memories, key = { it.id }) { memory ->
                     val count = edges.count { it.fromMemoryId == memory.id || it.toMemoryId == memory.id }
                     Card(
-                        modifier = Modifier.fillMaxWidth().clickable { onOpenMemory(memory) },
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            selectedMemoryId = memory.id
+                        },
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (memory.id == selectedMemoryId)
+                                MaterialTheme.colorScheme.surfaceVariant
+                            else MaterialTheme.colorScheme.surface
+                        )
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(13.dp),
