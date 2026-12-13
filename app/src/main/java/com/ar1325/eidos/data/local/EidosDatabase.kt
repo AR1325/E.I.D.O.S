@@ -19,7 +19,7 @@ import java.util.UUID
         SourceChunkEntity::class,
         LearningProposalEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class EidosDatabase : RoomDatabase() {
@@ -219,54 +219,70 @@ abstract class EidosDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                rebuildMemorySearchIndex(database)
+            }
+        }
+
+        fun rebuildMemorySearchIndex(database: SupportSQLiteDatabase) {
+            database.execSQL("DROP TRIGGER IF EXISTS memories_fts_insert")
+            database.execSQL("DROP TRIGGER IF EXISTS memories_fts_update")
+            database.execSQL("DROP TRIGGER IF EXISTS memories_fts_delete")
+            database.execSQL("DROP TABLE IF EXISTS memories_fts")
+            createMemorySearchIndex(database)
+        }
+
         fun createMemorySearchIndex(database: SupportSQLiteDatabase) {
             val usesFts5 = runCatching {
                 database.execSQL(
-                    "CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts USING fts5(" +
+                    "CREATE VIRTUAL TABLE memories_fts USING fts5(" +
                         "title, content, content='memories', content_rowid='id', " +
                         "tokenize='unicode61 remove_diacritics 2')"
                 )
             }.isSuccess
 
-            if (!usesFts5) {
-                database.execSQL(
-                    "CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts USING fts4(" +
-                        "title, content, content='memories', tokenize=unicode61)"
-                )
-            }
-
-            database.execSQL(
-                "CREATE TRIGGER IF NOT EXISTS memories_fts_insert AFTER INSERT ON memories BEGIN " +
-                    "INSERT INTO memories_fts(rowid, title, content) VALUES (new.id, new.title, new.content); END"
-            )
-
             if (usesFts5) {
                 database.execSQL(
-                    "CREATE TRIGGER IF NOT EXISTS memories_fts_delete AFTER DELETE ON memories BEGIN " +
+                    "CREATE TRIGGER memories_fts_insert AFTER INSERT ON memories BEGIN " +
+                        "INSERT INTO memories_fts(rowid, title, content) VALUES (new.id, new.title, new.content); END"
+                )
+                database.execSQL(
+                    "CREATE TRIGGER memories_fts_delete AFTER DELETE ON memories BEGIN " +
                         "INSERT INTO memories_fts(memories_fts, rowid, title, content) " +
                         "VALUES ('delete', old.id, old.title, old.content); END"
                 )
                 database.execSQL(
-                    "CREATE TRIGGER IF NOT EXISTS memories_fts_update AFTER UPDATE OF title, content ON memories BEGIN " +
+                    "CREATE TRIGGER memories_fts_update AFTER UPDATE OF title, content ON memories BEGIN " +
                         "INSERT INTO memories_fts(memories_fts, rowid, title, content) " +
                         "VALUES ('delete', old.id, old.title, old.content); " +
                         "INSERT INTO memories_fts(rowid, title, content) VALUES (new.id, new.title, new.content); END"
                 )
+                database.execSQL("INSERT INTO memories_fts(memories_fts) VALUES ('rebuild')")
             } else {
-                // FTS4 does not expose the FTS5 special 'delete' command column.
-                // Delete by docid before inserting the replacement row.
+                // Keep FTS4 self-contained. External-content FTS4 tables on older Android
+                // SQLite builds did not reliably remove stale terms through DELETE by docid.
                 database.execSQL(
-                    "CREATE TRIGGER IF NOT EXISTS memories_fts_delete AFTER DELETE ON memories BEGIN " +
+                    "CREATE VIRTUAL TABLE memories_fts USING fts4(title, content, tokenize=unicode61)"
+                )
+                database.execSQL(
+                    "CREATE TRIGGER memories_fts_insert AFTER INSERT ON memories BEGIN " +
+                        "INSERT INTO memories_fts(rowid, title, content) VALUES (new.id, new.title, new.content); END"
+                )
+                database.execSQL(
+                    "CREATE TRIGGER memories_fts_delete AFTER DELETE ON memories BEGIN " +
                         "DELETE FROM memories_fts WHERE docid = old.id; END"
                 )
                 database.execSQL(
-                    "CREATE TRIGGER IF NOT EXISTS memories_fts_update AFTER UPDATE OF title, content ON memories BEGIN " +
+                    "CREATE TRIGGER memories_fts_update AFTER UPDATE OF title, content ON memories BEGIN " +
                         "DELETE FROM memories_fts WHERE docid = old.id; " +
                         "INSERT INTO memories_fts(rowid, title, content) VALUES (new.id, new.title, new.content); END"
                 )
+                database.execSQL(
+                    "INSERT INTO memories_fts(rowid, title, content) " +
+                        "SELECT id, title, content FROM memories"
+                )
             }
-
-            database.execSQL("INSERT INTO memories_fts(memories_fts) VALUES ('rebuild')")
         }
 
     }
