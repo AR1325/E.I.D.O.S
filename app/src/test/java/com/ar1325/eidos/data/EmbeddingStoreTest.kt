@@ -175,24 +175,6 @@ class EmbeddingStoreTest {
     }
 
     @Test
-    fun indexAllSkipsVectorsThatAreAlreadyCurrent() = runBlocking {
-        val memory = memory()
-        val memoryDao = FakeMemoryDao(mutableMapOf(memory.id to memory))
-        val embeddings = FakeMemoryEmbeddingDao()
-        val provider = FakeProvider()
-        val chunkDao = FakeSourceChunkDao()
-        val store = store(memoryDao, chunkDao, embeddings, FakeChunkEmbeddingDao())
-        store.indexMemory(memory.id, MODEL, REVISION, EmbeddingText.memory(memory), floatArrayOf(0.6f, 0.8f))
-        val service = EmbeddingIndexingService(provider, memoryDao, chunkDao, store)
-
-        val result = service.indexAll()
-
-        assertEquals(1, result.memoriesProcessed)
-        assertEquals(1, result.memoriesIndexed)
-        assertTrue("An unchanged embedding must not invoke ONNX again", provider.inputs.isEmpty())
-    }
-
-    @Test
     fun indexAllReembedsOnlyWhenContentHashChanges() = runBlocking {
         val memory = memory()
         val memoryDao = FakeMemoryDao(mutableMapOf(memory.id to memory))

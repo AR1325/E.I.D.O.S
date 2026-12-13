@@ -94,6 +94,9 @@ interface SourceChunkDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertAll(chunks: List<SourceChunkEntity>)
 
+    @Query("DELETE FROM source_chunks WHERE sourceId = :sourceId")
+    suspend fun deleteForSource(sourceId: String): Int
+
     @Query("DELETE FROM source_chunks WHERE id = :id")
     suspend fun deleteById(id: String): Int
 }

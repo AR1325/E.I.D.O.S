@@ -38,6 +38,8 @@ class SourceRepository(
                 ?: throw IllegalArgumentException("La fuente ya no existe.")
             // Evidence excerpts are copies of source content, so they are purged as well.
             memoryEvidenceDao.deleteForSource(sourceId)
+            // Remove child rows while the parent remains queryable by FTS delete triggers.
+            sourceChunkDao.deleteForSource(sourceId)
             check(sourceDao.deleteById(sourceId) == 1) { "No se pudo eliminar el registro de la fuente." }
             source.privatePath
         }

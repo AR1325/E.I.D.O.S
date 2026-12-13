@@ -90,8 +90,9 @@ internal fun EidosGraphScreen(
     onOpenMemory: (MemoryEntity) -> Unit,
     onManageConnections: (MemoryEntity) -> Unit
 ) {
-    val visibleMemories = remember(memories) { memories.take(MAX_GRAPH_CANVAS_NODES) }
-    val memoryById = memories.associateBy { it.id }
+    val graphMemories = remember(memories) { memories.filterNot { it.sensitive } }
+    val visibleMemories = remember(graphMemories) { graphMemories.take(MAX_GRAPH_CANVAS_NODES) }
+    val memoryById = graphMemories.associateBy { it.id }
     val visibleMemoryIds = remember(visibleMemories) { visibleMemories.map { it.id }.toSet() }
     val allEdges = relationships.filter {
         it.status != RelationshipStatuses.REJECTED &&
@@ -106,7 +107,7 @@ internal fun EidosGraphScreen(
     var selectedMemoryId by remember(memories) { mutableStateOf<Long?>(null) }
     var zoom by remember(memories) { mutableFloatStateOf(1f) }
     var panOffset by remember(memories) { mutableStateOf(Offset.Zero) }
-    val selectedMemory = visibleMemories.firstOrNull { it.id == selectedMemoryId }
+    val selectedMemory = graphMemories.firstOrNull { it.id == selectedMemoryId }
 
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -118,11 +119,11 @@ internal fun EidosGraphScreen(
             style = MaterialTheme.typography.titleMedium
         )
         Text(
-            visibleMemories.size.toString() + " nodos · " + edges.size + " conexiones",
+            graphMemories.size.toString() + " nodos · " + allEdges.size + " conexiones",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.secondary
         )
-        if (visibleMemories.isEmpty()) {
+        if (graphMemories.isEmpty()) {
             Text("Todavía no hay recuerdos para representar.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             Surface(
@@ -237,7 +238,7 @@ internal fun EidosGraphScreen(
                     }
                 }
             }
-            if (memories.size > MAX_GRAPH_CANVAS_NODES) {
+            if (graphMemories.size > MAX_GRAPH_CANVAS_NODES) {
                 Text("El mapa muestra los ${MAX_GRAPH_CANVAS_NODES} recuerdos más recientes; la lista conserva todos los nodos.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Row(
@@ -293,7 +294,7 @@ internal fun EidosGraphScreen(
                             )
                         }
                         Text(
-                            edges.count { it.fromMemoryId == selectedMemory.id || it.toMemoryId == selectedMemory.id }.toString() + " conexiones",
+                            allEdges.count { it.fromMemoryId == selectedMemory.id || it.toMemoryId == selectedMemory.id }.toString() + " conexiones",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.secondary
                         )
@@ -321,8 +322,8 @@ internal fun EidosGraphScreen(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(memories, key = { it.id }) { memory ->
-                    val count = edges.count { it.fromMemoryId == memory.id || it.toMemoryId == memory.id }
+                items(graphMemories, key = { it.id }) { memory ->
+                    val count = allEdges.count { it.fromMemoryId == memory.id || it.toMemoryId == memory.id }
                     Card(
                         modifier = Modifier.fillMaxWidth().clickable {
                             selectedMemoryId = memory.id

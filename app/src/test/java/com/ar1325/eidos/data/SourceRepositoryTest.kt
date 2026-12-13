@@ -131,6 +131,11 @@ class SourceRepositoryTest {
             items.value.filter { it.id in ids }
         override suspend fun findEligibleByIds(ids: List<String>): List<SourceChunkEntity> =
             items.value.filter { it.id in ids }
+        override suspend fun deleteForSource(sourceId: String): Int {
+            val before = items.value.size
+            removeForSource(sourceId)
+            return before - items.value.size
+        }
         fun removeForSource(sourceId: String) { items.value = items.value.filterNot { it.sourceId == sourceId } }
         override suspend fun countReadyForEmbedding(): Int = items.value.size
         override suspend fun pageReadyForEmbedding(limit: Int, afterId: String): List<SourceChunkEntity> =
