@@ -21,7 +21,7 @@ import java.util.UUID
         MemoryEmbeddingEntity::class,
         SourceChunkEmbeddingEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = true
 )
 abstract class EidosDatabase : RoomDatabase() {
@@ -263,6 +263,21 @@ abstract class EidosDatabase : RoomDatabase() {
             }
         }
 
+
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("DROP INDEX IF EXISTS index_memory_embeddings_modelId_modelRevision")
+                database.execSQL(
+                    "CREATE INDEX index_memory_embeddings_modelId_modelRevision_memoryId " +
+                        "ON memory_embeddings(modelId, modelRevision, memoryId)"
+                )
+                database.execSQL("DROP INDEX IF EXISTS index_source_chunk_embeddings_modelId_modelRevision")
+                database.execSQL(
+                    "CREATE INDEX index_source_chunk_embeddings_modelId_modelRevision_chunkId " +
+                        "ON source_chunk_embeddings(modelId, modelRevision, chunkId)"
+                )
+            }
+        }
 
         /** Derived vectors are invalidated at the database boundary whenever their source changes. */
         fun createEmbeddingInvalidationTriggers(database: SupportSQLiteDatabase) {
