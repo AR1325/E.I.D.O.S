@@ -26,6 +26,9 @@ interface MemoryEmbeddingDao {
     @Query("SELECT * FROM memory_embeddings WHERE modelId = :modelId AND modelRevision = :modelRevision")
     suspend fun findAllForModel(modelId: String, modelRevision: String): List<MemoryEmbeddingEntity>
 
+    @Query("SELECT * FROM memory_embeddings WHERE modelId = :modelId AND modelRevision = :modelRevision AND memoryId IN (:memoryIds)")
+    suspend fun findForMemories(modelId: String, modelRevision: String, memoryIds: List<Long>): List<MemoryEmbeddingEntity>
+
     @Query(
         "SELECT * FROM memory_embeddings WHERE modelId = :modelId AND modelRevision = :modelRevision " +
             "AND memoryId > :afterMemoryId ORDER BY memoryId LIMIT :limit"
@@ -64,6 +67,9 @@ interface SourceChunkEmbeddingDao {
 
     @Query("SELECT * FROM source_chunk_embeddings WHERE modelId = :modelId AND modelRevision = :modelRevision")
     suspend fun findAllForModel(modelId: String, modelRevision: String): List<SourceChunkEmbeddingEntity>
+
+    @Query("SELECT * FROM source_chunk_embeddings WHERE modelId = :modelId AND modelRevision = :modelRevision AND chunkId IN (:chunkIds)")
+    suspend fun findForChunks(modelId: String, modelRevision: String, chunkIds: List<String>): List<SourceChunkEmbeddingEntity>
 
     @Query(
         "SELECT source_chunk_embeddings.* FROM source_chunk_embeddings " +

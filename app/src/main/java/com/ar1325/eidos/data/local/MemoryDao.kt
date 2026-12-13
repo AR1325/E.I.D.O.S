@@ -50,6 +50,15 @@ interface SourceDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(source: SourceEntity)
+
+    @androidx.room.Update
+    suspend fun update(source: SourceEntity)
+
+    @Query("DELETE FROM sources WHERE id = :sourceId")
+    suspend fun deleteById(sourceId: String): Int
+
+    @Query("SELECT privatePath FROM sources WHERE privatePath IS NOT NULL")
+    suspend fun allPrivatePaths(): List<String>
 }
 
 @Dao
@@ -61,14 +70,20 @@ interface SourceChunkDao {
     suspend fun findByIds(ids: List<String>): List<SourceChunkEntity>
 
     @Query(
+        "SELECT source_chunks.* FROM source_chunks INNER JOIN sources ON sources.id = source_chunks.sourceId " +
+            "WHERE source_chunks.id IN (:ids) AND sources.ingestionStatus = 'ready' AND sources.sensitive = 0"
+    )
+    suspend fun findEligibleByIds(ids: List<String>): List<SourceChunkEntity>
+
+    @Query(
         "SELECT COUNT(*) FROM source_chunks INNER JOIN sources ON sources.id = source_chunks.sourceId " +
-            "WHERE sources.ingestionStatus = 'ready'"
+            "WHERE sources.ingestionStatus = 'ready' AND sources.sensitive = 0"
     )
     suspend fun countReadyForEmbedding(): Int
 
     @Query(
         "SELECT source_chunks.* FROM source_chunks INNER JOIN sources ON sources.id = source_chunks.sourceId " +
-            "WHERE sources.ingestionStatus = 'ready' AND source_chunks.id > :afterId " +
+            "WHERE sources.ingestionStatus = 'ready' AND sources.sensitive = 0 AND source_chunks.id > :afterId " +
             "ORDER BY source_chunks.id LIMIT :limit"
     )
     suspend fun pageReadyForEmbedding(limit: Int, afterId: String): List<SourceChunkEntity>
@@ -134,6 +149,9 @@ interface MemoryEvidenceDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(evidence: MemoryEvidenceEntity)
+
+    @Query("DELETE FROM memory_evidence WHERE sourceId = :sourceId")
+    suspend fun deleteForSource(sourceId: String): Int
 }
 
 @Dao

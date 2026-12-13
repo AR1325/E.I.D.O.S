@@ -21,7 +21,7 @@ import java.util.UUID
         MemoryEmbeddingEntity::class,
         SourceChunkEmbeddingEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = true
 )
 abstract class EidosDatabase : RoomDatabase() {
@@ -279,6 +279,15 @@ abstract class EidosDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE sources ADD COLUMN sensitive INTEGER NOT NULL DEFAULT 0")
+                rebuildMemorySearchIndex(database)
+                rebuildSourceChunkSearchIndex(database)
+                createEmbeddingInvalidationTriggers(database)
+            }
+        }
+
         /** Derived vectors are invalidated at the database boundary whenever their source changes. */
         fun createEmbeddingInvalidationTriggers(database: SupportSQLiteDatabase) {
             database.execSQL(
@@ -292,6 +301,13 @@ abstract class EidosDatabase : RoomDatabase() {
                     "AFTER UPDATE OF content ON source_chunks " +
                     "WHEN old.content != new.content " +
                     "BEGIN DELETE FROM source_chunk_embeddings WHERE chunkId = new.id; END"
+            )
+            database.execSQL(
+                "CREATE TRIGGER IF NOT EXISTS source_sensitive_embeddings_invalidate " +
+                    "AFTER UPDATE OF sensitive ON sources " +
+                    "WHEN old.sensitive = 0 AND new.sensitive = 1 " +
+                    "BEGIN DELETE FROM source_chunk_embeddings WHERE chunkId IN " +
+                    "(SELECT id FROM source_chunks WHERE sourceId = new.id); END"
             )
         }
 
@@ -333,6 +349,8 @@ abstract class EidosDatabase : RoomDatabase() {
             database.execSQL("DROP TRIGGER IF EXISTS source_chunks_fts_insert")
             database.execSQL("DROP TRIGGER IF EXISTS source_chunks_fts_update")
             database.execSQL("DROP TRIGGER IF EXISTS source_chunks_fts_delete")
+            database.execSQL("DROP TRIGGER IF EXISTS source_chunks_fts_sensitive_on")
+            database.execSQL("DROP TRIGGER IF EXISTS source_chunks_fts_sensitive_off")
             database.execSQL("DROP TABLE IF EXISTS source_chunks_fts")
             createSourceChunkSearchIndex(database)
         }
@@ -348,41 +366,77 @@ abstract class EidosDatabase : RoomDatabase() {
 
             if (usesFts5) {
                 database.execSQL(
-                    "CREATE TRIGGER source_chunks_fts_insert AFTER INSERT ON source_chunks BEGIN " +
+                    "CREATE TRIGGER source_chunks_fts_insert AFTER INSERT ON source_chunks " +
+                        "WHEN EXISTS(SELECT 1 FROM sources WHERE id = new.sourceId AND sensitive = 0) BEGIN " +
                         "INSERT INTO source_chunks_fts(rowid, content) VALUES (new.rowid, new.content); END"
                 )
                 database.execSQL(
-                    "CREATE TRIGGER source_chunks_fts_delete AFTER DELETE ON source_chunks BEGIN " +
+                    "CREATE TRIGGER source_chunks_fts_delete AFTER DELETE ON source_chunks " +
+                        "WHEN EXISTS(SELECT 1 FROM sources WHERE id = old.sourceId AND sensitive = 0) BEGIN " +
                         "INSERT INTO source_chunks_fts(source_chunks_fts, rowid, content) " +
                         "VALUES ('delete', old.rowid, old.content); END"
                 )
                 database.execSQL(
-                    "CREATE TRIGGER source_chunks_fts_update AFTER UPDATE OF content ON source_chunks BEGIN " +
+                    "CREATE TRIGGER source_chunks_fts_update AFTER UPDATE OF content ON source_chunks " +
+                        "WHEN EXISTS(SELECT 1 FROM sources WHERE id = old.sourceId AND sensitive = 0) BEGIN " +
                         "INSERT INTO source_chunks_fts(source_chunks_fts, rowid, content) " +
                         "VALUES ('delete', old.rowid, old.content); " +
                         "INSERT INTO source_chunks_fts(rowid, content) VALUES (new.rowid, new.content); END"
                 )
-                database.execSQL("INSERT INTO source_chunks_fts(source_chunks_fts) VALUES ('rebuild')")
+                database.execSQL(
+                    "CREATE TRIGGER source_chunks_fts_sensitive_on AFTER UPDATE OF sensitive ON sources " +
+                        "WHEN old.sensitive = 0 AND new.sensitive = 1 BEGIN " +
+                        "INSERT INTO source_chunks_fts(source_chunks_fts, rowid, content) " +
+                        "SELECT 'delete', source_chunks.rowid, source_chunks.content " +
+                        "FROM source_chunks WHERE source_chunks.sourceId = new.id; END"
+                )
+                database.execSQL(
+                    "CREATE TRIGGER source_chunks_fts_sensitive_off AFTER UPDATE OF sensitive ON sources " +
+                        "WHEN old.sensitive = 1 AND new.sensitive = 0 BEGIN " +
+                        "INSERT INTO source_chunks_fts(rowid, content) " +
+                        "SELECT rowid, content FROM source_chunks WHERE sourceId = new.id; END"
+                )
+                database.execSQL(
+                    "INSERT INTO source_chunks_fts(rowid, content) " +
+                        "SELECT source_chunks.rowid, source_chunks.content FROM source_chunks " +
+                        "INNER JOIN sources ON sources.id = source_chunks.sourceId WHERE sources.sensitive = 0"
+                )
             } else {
-                // Keep the FTS4 fallback self-contained for older Android SQLite builds.
                 database.execSQL(
                     "CREATE VIRTUAL TABLE source_chunks_fts USING fts4(content, tokenize=unicode61)"
                 )
                 database.execSQL(
-                    "CREATE TRIGGER source_chunks_fts_insert AFTER INSERT ON source_chunks BEGIN " +
+                    "CREATE TRIGGER source_chunks_fts_insert AFTER INSERT ON source_chunks " +
+                        "WHEN EXISTS(SELECT 1 FROM sources WHERE id = new.sourceId AND sensitive = 0) BEGIN " +
                         "INSERT INTO source_chunks_fts(rowid, content) VALUES (new.rowid, new.content); END"
                 )
                 database.execSQL(
-                    "CREATE TRIGGER source_chunks_fts_delete AFTER DELETE ON source_chunks BEGIN " +
+                    "CREATE TRIGGER source_chunks_fts_delete AFTER DELETE ON source_chunks " +
+                        "WHEN EXISTS(SELECT 1 FROM sources WHERE id = old.sourceId AND sensitive = 0) BEGIN " +
                         "DELETE FROM source_chunks_fts WHERE docid = old.rowid; END"
                 )
                 database.execSQL(
-                    "CREATE TRIGGER source_chunks_fts_update AFTER UPDATE OF content ON source_chunks BEGIN " +
+                    "CREATE TRIGGER source_chunks_fts_update AFTER UPDATE OF content ON source_chunks " +
+                        "WHEN EXISTS(SELECT 1 FROM sources WHERE id = old.sourceId AND sensitive = 0) BEGIN " +
                         "DELETE FROM source_chunks_fts WHERE docid = old.rowid; " +
                         "INSERT INTO source_chunks_fts(rowid, content) VALUES (new.rowid, new.content); END"
                 )
                 database.execSQL(
-                    "INSERT INTO source_chunks_fts(rowid, content) SELECT rowid, content FROM source_chunks"
+                    "CREATE TRIGGER source_chunks_fts_sensitive_on AFTER UPDATE OF sensitive ON sources " +
+                        "WHEN old.sensitive = 0 AND new.sensitive = 1 BEGIN " +
+                        "DELETE FROM source_chunks_fts WHERE docid IN " +
+                        "(SELECT rowid FROM source_chunks WHERE sourceId = new.id); END"
+                )
+                database.execSQL(
+                    "CREATE TRIGGER source_chunks_fts_sensitive_off AFTER UPDATE OF sensitive ON sources " +
+                        "WHEN old.sensitive = 1 AND new.sensitive = 0 BEGIN " +
+                        "INSERT INTO source_chunks_fts(rowid, content) " +
+                        "SELECT rowid, content FROM source_chunks WHERE sourceId = new.id; END"
+                )
+                database.execSQL(
+                    "INSERT INTO source_chunks_fts(rowid, content) " +
+                        "SELECT source_chunks.rowid, source_chunks.content FROM source_chunks " +
+                        "INNER JOIN sources ON sources.id = source_chunks.sourceId WHERE sources.sensitive = 0"
                 )
             }
         }
@@ -391,6 +445,8 @@ abstract class EidosDatabase : RoomDatabase() {
             database.execSQL("DROP TRIGGER IF EXISTS memories_fts_insert")
             database.execSQL("DROP TRIGGER IF EXISTS memories_fts_update")
             database.execSQL("DROP TRIGGER IF EXISTS memories_fts_delete")
+            database.execSQL("DROP TRIGGER IF EXISTS memories_fts_sensitive_on")
+            database.execSQL("DROP TRIGGER IF EXISTS memories_fts_sensitive_off")
             database.execSQL("DROP TABLE IF EXISTS memories_fts")
             createMemorySearchIndex(database)
         }
@@ -406,43 +462,70 @@ abstract class EidosDatabase : RoomDatabase() {
 
             if (usesFts5) {
                 database.execSQL(
-                    "CREATE TRIGGER memories_fts_insert AFTER INSERT ON memories BEGIN " +
+                    "CREATE TRIGGER memories_fts_insert AFTER INSERT ON memories " +
+                        "WHEN new.sensitive = 0 BEGIN " +
                         "INSERT INTO memories_fts(rowid, title, content) VALUES (new.id, new.title, new.content); END"
                 )
                 database.execSQL(
-                    "CREATE TRIGGER memories_fts_delete AFTER DELETE ON memories BEGIN " +
+                    "CREATE TRIGGER memories_fts_delete AFTER DELETE ON memories " +
+                        "WHEN old.sensitive = 0 BEGIN " +
                         "INSERT INTO memories_fts(memories_fts, rowid, title, content) " +
                         "VALUES ('delete', old.id, old.title, old.content); END"
                 )
                 database.execSQL(
-                    "CREATE TRIGGER memories_fts_update AFTER UPDATE OF title, content ON memories BEGIN " +
+                    "CREATE TRIGGER memories_fts_update AFTER UPDATE OF title, content ON memories " +
+                        "WHEN old.sensitive = 0 AND new.sensitive = 0 BEGIN " +
                         "INSERT INTO memories_fts(memories_fts, rowid, title, content) " +
                         "VALUES ('delete', old.id, old.title, old.content); " +
                         "INSERT INTO memories_fts(rowid, title, content) VALUES (new.id, new.title, new.content); END"
                 )
-                database.execSQL("INSERT INTO memories_fts(memories_fts) VALUES ('rebuild')")
-            } else {
-                // Keep FTS4 self-contained. External-content FTS4 tables on older Android
-                // SQLite builds did not reliably remove stale terms through DELETE by docid.
                 database.execSQL(
-                    "CREATE VIRTUAL TABLE memories_fts USING fts4(title, content, tokenize=unicode61)"
+                    "CREATE TRIGGER memories_fts_sensitive_on AFTER UPDATE OF sensitive ON memories " +
+                        "WHEN old.sensitive = 0 AND new.sensitive = 1 BEGIN " +
+                        "INSERT INTO memories_fts(memories_fts, rowid, title, content) " +
+                        "VALUES ('delete', old.id, old.title, old.content); END"
                 )
                 database.execSQL(
-                    "CREATE TRIGGER memories_fts_insert AFTER INSERT ON memories BEGIN " +
-                        "INSERT INTO memories_fts(rowid, title, content) VALUES (new.id, new.title, new.content); END"
-                )
-                database.execSQL(
-                    "CREATE TRIGGER memories_fts_delete AFTER DELETE ON memories BEGIN " +
-                        "DELETE FROM memories_fts WHERE docid = old.id; END"
-                )
-                database.execSQL(
-                    "CREATE TRIGGER memories_fts_update AFTER UPDATE OF title, content ON memories BEGIN " +
-                        "DELETE FROM memories_fts WHERE docid = old.id; " +
+                    "CREATE TRIGGER memories_fts_sensitive_off AFTER UPDATE OF sensitive ON memories " +
+                        "WHEN old.sensitive = 1 AND new.sensitive = 0 BEGIN " +
                         "INSERT INTO memories_fts(rowid, title, content) VALUES (new.id, new.title, new.content); END"
                 )
                 database.execSQL(
                     "INSERT INTO memories_fts(rowid, title, content) " +
-                        "SELECT id, title, content FROM memories"
+                        "SELECT id, title, content FROM memories WHERE sensitive = 0"
+                )
+            } else {
+                database.execSQL(
+                    "CREATE VIRTUAL TABLE memories_fts USING fts4(title, content, tokenize=unicode61)"
+                )
+                database.execSQL(
+                    "CREATE TRIGGER memories_fts_insert AFTER INSERT ON memories " +
+                        "WHEN new.sensitive = 0 BEGIN " +
+                        "INSERT INTO memories_fts(rowid, title, content) VALUES (new.id, new.title, new.content); END"
+                )
+                database.execSQL(
+                    "CREATE TRIGGER memories_fts_delete AFTER DELETE ON memories " +
+                        "WHEN old.sensitive = 0 BEGIN DELETE FROM memories_fts WHERE docid = old.id; END"
+                )
+                database.execSQL(
+                    "CREATE TRIGGER memories_fts_update AFTER UPDATE OF title, content ON memories " +
+                        "WHEN old.sensitive = 0 AND new.sensitive = 0 BEGIN " +
+                        "DELETE FROM memories_fts WHERE docid = old.id; " +
+                        "INSERT INTO memories_fts(rowid, title, content) VALUES (new.id, new.title, new.content); END"
+                )
+                database.execSQL(
+                    "CREATE TRIGGER memories_fts_sensitive_on AFTER UPDATE OF sensitive ON memories " +
+                        "WHEN old.sensitive = 0 AND new.sensitive = 1 BEGIN " +
+                        "DELETE FROM memories_fts WHERE docid = old.id; END"
+                )
+                database.execSQL(
+                    "CREATE TRIGGER memories_fts_sensitive_off AFTER UPDATE OF sensitive ON memories " +
+                        "WHEN old.sensitive = 1 AND new.sensitive = 0 BEGIN " +
+                        "INSERT INTO memories_fts(rowid, title, content) VALUES (new.id, new.title, new.content); END"
+                )
+                database.execSQL(
+                    "INSERT INTO memories_fts(rowid, title, content) " +
+                        "SELECT id, title, content FROM memories WHERE sensitive = 0"
                 )
             }
         }

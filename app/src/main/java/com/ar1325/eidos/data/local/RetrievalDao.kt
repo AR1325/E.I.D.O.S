@@ -35,13 +35,13 @@ interface RetrievalDao {
     )
     suspend fun findRelationships(memoryIds: List<Long>): List<MemoryRelationshipEntity>
 
-    @Query("SELECT * FROM memories WHERE id IN (:memoryIds) AND deletedAt IS NULL")
+    @Query("SELECT * FROM memories WHERE id IN (:memoryIds) AND deletedAt IS NULL AND sensitive = 0")
     suspend fun findMemories(memoryIds: List<Long>): List<MemoryEntity>
 
     @Query(
         "SELECT DISTINCT memories.* FROM memories " +
             "INNER JOIN memory_evidence ON memory_evidence.memoryId = memories.id " +
-            "WHERE memory_evidence.sourceId IN (:sourceIds) AND memories.deletedAt IS NULL"
+            "WHERE memory_evidence.sourceId IN (:sourceIds) AND memories.deletedAt IS NULL AND memories.sensitive = 0"
     )
     suspend fun findMemoriesForSources(sourceIds: List<String>): List<MemoryEntity>
 }
