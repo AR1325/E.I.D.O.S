@@ -7,6 +7,7 @@ import com.ar1325.eidos.data.local.MemoryRevisionDao
 import com.ar1325.eidos.data.local.MemoryRevisionEntity
 import com.ar1325.eidos.data.local.MemoryTypes
 import kotlinx.coroutines.flow.Flow
+import androidx.sqlite.db.SimpleSQLiteQuery
 import java.util.Locale
 import java.util.UUID
 
@@ -15,8 +16,18 @@ class MemoryRepository(
     private val revisionDao: MemoryRevisionDao,
     private val transactionRunner: TransactionRunner
 ) {
-    fun observeMemories(query: String): Flow<List<MemoryEntity>> =
-        dao.observeMemories(normalize(query))
+    fun observeMemories(query: String): Flow<List<MemoryEntity>> {
+        val expression = ftsExpression(query)
+        val sql = if (expression.isBlank()) {
+            "SELECT * FROM memories WHERE deletedAt IS NULL ORDER BY updatedAt DESC"
+        } else {
+            "SELECT * FROM memories WHERE deletedAt IS NULL AND id IN (" +
+                "SELECT rowid FROM memories_fts WHERE memories_fts MATCH ?) " +
+                "ORDER BY updatedAt DESC"
+        }
+        val args = if (expression.isBlank()) emptyArray() else arrayOf(expression)
+        return dao.observeMemories(SimpleSQLiteQuery(sql, args))
+    }
 
     fun observeRevisions(memoryId: Long): Flow<List<MemoryRevisionEntity>> =
         revisionDao.observeRevisions(memoryId)
@@ -132,6 +143,14 @@ class MemoryRepository(
         dao.delete(memory)
     }
 
-    private fun normalize(value: String): String =
-        value.trim().lowercase(Locale.ROOT)
+    private fun ftsExpression(value: String): String {
+        val tokens = value.lowercase(Locale.ROOT)
+            .split(Regex("\\s+"))
+            .map { token -> token.replace(Regex("[^\\p{L}\\p{N}_]"), "") }
+            .filter { it.isNotBlank() }
+            .distinct()
+        return tokens.joinToString(" AND ") { token ->
+            "\"" + token.replace("\"", "\"\"") + "\"*"
+        }
+    }
 }
