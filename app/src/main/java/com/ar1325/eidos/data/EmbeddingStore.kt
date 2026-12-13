@@ -235,7 +235,7 @@ class EmbeddingStore(
     override suspend fun currentMemoryEmbeddings(
         modelId: String,
         modelRevision: String
-    ): MemoryEmbeddingCandidatePage = transactionRunner.withTransaction {
+    ): List<CurrentMemoryEmbedding> = transactionRunner.withTransaction {
         validateModelIdentity(modelId, modelRevision)
         val storedEmbeddings = memoryEmbeddingDao.findAllForModel(modelId, modelRevision)
         if (storedEmbeddings.isEmpty()) return@withTransaction emptyList()
@@ -262,7 +262,7 @@ class EmbeddingStore(
     override suspend fun currentSourceChunkEmbeddings(
         modelId: String,
         modelRevision: String
-    ): SourceChunkEmbeddingCandidatePage = transactionRunner.withTransaction {
+    ): List<CurrentSourceChunkEmbedding> = transactionRunner.withTransaction {
         validateModelIdentity(modelId, modelRevision)
         val storedEmbeddings = sourceChunkEmbeddingDao.findAllForModel(modelId, modelRevision)
         if (storedEmbeddings.isEmpty()) return@withTransaction emptyList()
@@ -287,7 +287,7 @@ class EmbeddingStore(
         modelRevision: String,
         afterMemoryId: Long,
         limit: Int
-    ): List<CurrentMemoryEmbedding> = transactionRunner.withTransaction {
+    ): MemoryEmbeddingCandidatePage = transactionRunner.withTransaction {
         validateModelIdentity(modelId, modelRevision)
         require(limit in 1..MAX_CANDIDATE_PAGE_SIZE) {
             "El tamaño de página semántica debe estar entre 1 y $MAX_CANDIDATE_PAGE_SIZE."
@@ -324,7 +324,7 @@ class EmbeddingStore(
         modelRevision: String,
         afterChunkId: String,
         limit: Int
-    ): List<CurrentSourceChunkEmbedding> = transactionRunner.withTransaction {
+    ): SourceChunkEmbeddingCandidatePage = transactionRunner.withTransaction {
         validateModelIdentity(modelId, modelRevision)
         require(limit in 1..MAX_CANDIDATE_PAGE_SIZE) {
             "El tamaño de página semántica debe estar entre 1 y $MAX_CANDIDATE_PAGE_SIZE."
