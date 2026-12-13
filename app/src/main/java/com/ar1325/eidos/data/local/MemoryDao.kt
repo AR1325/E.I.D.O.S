@@ -45,6 +45,9 @@ interface SourceDao {
 
 @Dao
 interface SourceChunkDao {
+    @Query("SELECT * FROM source_chunks WHERE id = :id LIMIT 1")
+    suspend fun findById(id: String): SourceChunkEntity?
+
     @Query("SELECT * FROM source_chunks WHERE sourceId = :sourceId ORDER BY chunkIndex ASC")
     fun observeChunks(sourceId: String): Flow<List<SourceChunkEntity>>
 

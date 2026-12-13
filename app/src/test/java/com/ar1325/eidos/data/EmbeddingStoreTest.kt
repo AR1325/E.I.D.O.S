@@ -1,0 +1,167 @@
+package com.ar1325.eidos.data
+
+import androidx.sqlite.db.SupportSQLiteQuery
+import com.ar1325.eidos.data.local.MemoryDao
+import com.ar1325.eidos.data.local.MemoryEmbeddingDao
+import com.ar1325.eidos.data.local.MemoryEmbeddingEntity
+import com.ar1325.eidos.data.local.MemoryEntity
+import com.ar1325.eidos.data.local.MemoryRevisionEntity
+import com.ar1325.eidos.data.local.SourceChunkDao
+import com.ar1325.eidos.data.local.SourceChunkEmbeddingDao
+import com.ar1325.eidos.data.local.SourceChunkEmbeddingEntity
+import com.ar1325.eidos.data.local.SourceChunkEntity
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class EmbeddingStoreTest {
+    @Test
+    fun memoryEmbeddingRoundTripsAndIsBoundToContentHash() = runBlocking {
+        val memory = memory()
+        val memoryDao = FakeMemoryDao(mutableMapOf(memory.id to memory))
+        val memoryEmbeddings = FakeMemoryEmbeddingDao()
+        val store = store(memoryDao, FakeSourceChunkDao(), memoryEmbeddings, FakeChunkEmbeddingDao())
+        val vector = floatArrayOf(0.25f, 0.5f, -0.75f)
+
+        store.indexMemory(memory.id, MODEL, REVISION, vector, embeddedAt = 123L)
+
+        val indexed = store.currentMemoryEmbeddings(MODEL, REVISION).single()
+        assertEquals(memory.id, indexed.memory.id)
+        assertTrue(vector.contentEquals(indexed.vector))
+        assertEquals(123L, memoryEmbeddings.items.single().embeddedAt)
+
+        memoryDao.items[memory.id] = memory.copy(content = "Contenido actualizado")
+        assertTrue(store.currentMemoryEmbeddings(MODEL, REVISION).isEmpty())
+    }
+
+    @Test
+    fun sensitiveMemoriesAreNotIndexedOrReturned() = runBlocking {
+        val sensitive = memory(sensitive = true)
+        val dao = FakeMemoryDao(mutableMapOf(sensitive.id to sensitive))
+        val embeddings = FakeMemoryEmbeddingDao()
+        val store = store(dao, FakeSourceChunkDao(), embeddings, FakeChunkEmbeddingDao())
+
+        val failure = runCatching { store.indexMemory(sensitive.id, MODEL, REVISION, floatArrayOf(1f, 0f)) }
+
+        assertTrue(failure.isFailure)
+        assertTrue(embeddings.items.isEmpty())
+    }
+
+    @Test
+    fun sourceChunkEmbeddingIsSkippedAfterSourceTextChanges() = runBlocking {
+        val chunk = SourceChunkEntity(
+            id = "chunk-1",
+            sourceId = "source-1",
+            chunkIndex = 0,
+            content = "Original document fragment",
+            charStart = 0,
+            charEnd = 26,
+            createdAt = 10L
+        )
+        val chunkDao = FakeSourceChunkDao(mutableMapOf(chunk.id to chunk))
+        val chunkEmbeddings = FakeChunkEmbeddingDao()
+        val store = store(FakeMemoryDao(mutableMapOf()), chunkDao, FakeMemoryEmbeddingDao(), chunkEmbeddings)
+
+        store.indexSourceChunk(chunk.id, MODEL, REVISION, floatArrayOf(0f, 1f), embeddedAt = 456L)
+
+        assertTrue(store.currentSourceChunkEmbeddings(MODEL, REVISION).single().vector.contentEquals(floatArrayOf(0f, 1f)))
+        chunkDao.items[chunk.id] = chunk.copy(content = "Edited document fragment")
+        assertTrue(store.currentSourceChunkEmbeddings(MODEL, REVISION).isEmpty())
+    }
+
+    @Test
+    fun differentModelRevisionsRemainSeparated() = runBlocking {
+        val memory = memory()
+        val embeddings = FakeMemoryEmbeddingDao()
+        val store = store(FakeMemoryDao(mutableMapOf(memory.id to memory)), FakeSourceChunkDao(), embeddings, FakeChunkEmbeddingDao())
+
+        store.indexMemory(memory.id, MODEL, REVISION, floatArrayOf(1f, 0f))
+        store.indexMemory(memory.id, MODEL, "revision-2", floatArrayOf(0f, 1f))
+
+        assertEquals(2, embeddings.items.size)
+        assertTrue(store.currentMemoryEmbeddings(MODEL, REVISION).single().vector.contentEquals(floatArrayOf(1f, 0f)))
+        assertTrue(store.currentMemoryEmbeddings(MODEL, "revision-2").single().vector.contentEquals(floatArrayOf(0f, 1f)))
+    }
+
+    private fun store(
+        memoryDao: FakeMemoryDao,
+        chunkDao: FakeSourceChunkDao,
+        memoryEmbeddingDao: FakeMemoryEmbeddingDao,
+        chunkEmbeddingDao: FakeChunkEmbeddingDao
+    ) = EmbeddingStore(memoryDao, chunkDao, memoryEmbeddingDao, chunkEmbeddingDao)
+
+    private fun memory(sensitive: Boolean = false) = MemoryEntity(
+        id = 7L,
+        uuid = "memory-7",
+        workspaceId = "default",
+        memoryType = "note",
+        title = "A thought",
+        content = "Original content",
+        normalizedContent = "a thought original content",
+        sourceId = null,
+        epistemicStatus = "asserted",
+        interpretationConfidence = null,
+        createdAt = 1L,
+        updatedAt = 2L,
+        recordedAt = 2L,
+        validFrom = 1L,
+        validTo = null,
+        currentRevisionId = "revision-1",
+        deletedAt = null,
+        sensitive = sensitive
+    )
+
+    private class FakeMemoryDao(val items: MutableMap<Long, MemoryEntity>) : MemoryDao {
+        override fun observeMemories(query: SupportSQLiteQuery): Flow<List<MemoryEntity>> = emptyFlow()
+        override suspend fun findById(id: Long): MemoryEntity? = items[id]?.takeIf { it.deletedAt == null }
+        override suspend fun insert(memory: MemoryEntity): Long { items[memory.id] = memory; return memory.id }
+        override suspend fun update(memory: MemoryEntity) { items[memory.id] = memory }
+        override suspend fun delete(memory: MemoryEntity) { items.remove(memory.id) }
+    }
+
+    private class FakeSourceChunkDao(val items: MutableMap<String, SourceChunkEntity> = mutableMapOf()) : SourceChunkDao {
+        override suspend fun findById(id: String): SourceChunkEntity? = items[id]
+        override fun observeChunks(sourceId: String): Flow<List<SourceChunkEntity>> = emptyFlow()
+        override suspend fun insertAll(chunks: List<SourceChunkEntity>) { chunks.forEach { items[it.id] = it } }
+        override suspend fun deleteById(id: String): Int = if (items.remove(id) != null) 1 else 0
+    }
+
+    private class FakeMemoryEmbeddingDao : MemoryEmbeddingDao {
+        val items = mutableListOf<MemoryEmbeddingEntity>()
+        override suspend fun upsert(embedding: MemoryEmbeddingEntity) {
+            items.removeAll { it.memoryId == embedding.memoryId && it.modelId == embedding.modelId && it.modelRevision == embedding.modelRevision }
+            items += embedding
+        }
+        override suspend fun upsertAll(embeddings: List<MemoryEmbeddingEntity>) { embeddings.forEach { upsert(it) } }
+        override suspend fun find(memoryId: Long, modelId: String, modelRevision: String) =
+            items.firstOrNull { it.memoryId == memoryId && it.modelId == modelId && it.modelRevision == modelRevision }
+        override suspend fun findAllForModel(modelId: String, modelRevision: String) =
+            items.filter { it.modelId == modelId && it.modelRevision == modelRevision }
+        override suspend fun deleteForMemory(memoryId: Long): Int { val before = items.size; items.removeAll { it.memoryId == memoryId }; return before - items.size }
+        override suspend fun deleteForModel(modelId: String, modelRevision: String): Int { val before = items.size; items.removeAll { it.modelId == modelId && it.modelRevision == modelRevision }; return before - items.size }
+    }
+
+    private class FakeChunkEmbeddingDao : SourceChunkEmbeddingDao {
+        val items = mutableListOf<SourceChunkEmbeddingEntity>()
+        override suspend fun upsert(embedding: SourceChunkEmbeddingEntity) {
+            items.removeAll { it.chunkId == embedding.chunkId && it.modelId == embedding.modelId && it.modelRevision == embedding.modelRevision }
+            items += embedding
+        }
+        override suspend fun upsertAll(embeddings: List<SourceChunkEmbeddingEntity>) { embeddings.forEach { upsert(it) } }
+        override suspend fun find(chunkId: String, modelId: String, modelRevision: String) =
+            items.firstOrNull { it.chunkId == chunkId && it.modelId == modelId && it.modelRevision == modelRevision }
+        override suspend fun findAllForModel(modelId: String, modelRevision: String) =
+            items.filter { it.modelId == modelId && it.modelRevision == modelRevision }
+        override suspend fun deleteForChunk(chunkId: String): Int { val before = items.size; items.removeAll { it.chunkId == chunkId }; return before - items.size }
+        override suspend fun deleteForModel(modelId: String, modelRevision: String): Int { val before = items.size; items.removeAll { it.modelId == modelId && it.modelRevision == modelRevision }; return before - items.size }
+    }
+
+    private companion object {
+        const val MODEL = "intfloat/multilingual-e5-small"
+        const val REVISION = "test-revision"
+    }
+}
