@@ -451,14 +451,19 @@ fun EidosApp(
                                     var indexingService: EmbeddingIndexingService? = null
                                     val startNanos = System.nanoTime()
                                     try {
-                                        indexingService = createSemanticIndexingService()
-                                        val vector = indexingService.embedQuery("Prueba local del motor semántico EIDOS")
+                                        val service = createSemanticIndexingService()
+                                        indexingService = service
+                                        val vector = service.embedQuery("Prueba local del motor semántico EIDOS")
                                         val elapsedMillis = (System.nanoTime() - startNanos) / 1_000_000L
                                         localModelTestMessage = "Inferencia CPU completada: " + vector.size + " dimensiones · " + elapsedMillis + " ms en la primera consulta."
                                     } catch (error: Exception) {
                                         localModelTestError = error.message ?: "No se pudo ejecutar el motor semántico local."
                                     } finally {
-                                        runCatching { indexingService?.unload() }
+                                        try {
+                                            indexingService?.unload()
+                                        } catch (_: Exception) {
+                                            // The smoke-test result is already captured; release failure is shown on the next provider creation.
+                                        }
                                         localModelTesting = false
                                     }
                                 }
