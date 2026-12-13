@@ -383,7 +383,10 @@ internal fun EidosSourcesScreen(
         if (sources.isEmpty()) {
             Text("Todavía no has importado fuentes.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 items(sources, key = { it.id }) { source ->
                     Card(
                         modifier = Modifier.fillMaxWidth().clickable { onOpenSource(source) },
@@ -417,7 +420,10 @@ internal fun EidosLearningScreen(
         if (proposals.isEmpty()) {
             Text("No hay propuestas pendientes.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
                 items(proposals, key = { it.id }) { proposal ->
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
