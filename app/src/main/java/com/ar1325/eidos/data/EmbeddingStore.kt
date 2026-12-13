@@ -47,33 +47,38 @@ class EmbeddingStore(
         sourceTextSnapshot: String,
         vector: FloatArray,
         embeddedAt: Long = System.currentTimeMillis()
-    ) = transactionRunner.withTransaction {
-        validateModelIdentity(modelId, modelRevision)
-        validateVector(vector)
-        val memory = memoryDao.findById(memoryId)
-            ?: throw IllegalArgumentException("El recuerdo ya no existe.")
-        if (memory.sensitive) {
-            memoryEmbeddingDao.deleteForMemory(memory.id)
-            throw IllegalArgumentException("Los recuerdos sensibles no se indexan semánticamente.")
+    ) {
+        val failure = transactionRunner.withTransaction {
+            validateModelIdentity(modelId, modelRevision)
+            validateVector(vector)
+            val memory = memoryDao.findById(memoryId)
+            if (memory == null) {
+                "El recuerdo ya no existe."
+            } else if (memory.sensitive) {
+                memoryEmbeddingDao.deleteForMemory(memory.id)
+                "Los recuerdos sensibles no se indexan semánticamente."
+            } else {
+                val currentText = memoryText(memory)
+                if (EmbeddingText.canonical(sourceTextSnapshot) != currentText) {
+                    memoryEmbeddingDao.deleteForMemory(memory.id)
+                    "El recuerdo cambió mientras se generaba el vector. Vuelve a indexarlo."
+                } else {
+                    memoryEmbeddingDao.upsert(
+                        MemoryEmbeddingEntity(
+                            memoryId = memory.id,
+                            modelId = modelId,
+                            modelRevision = modelRevision,
+                            dimension = vector.size,
+                            vectorData = EmbeddingVectorCodec.encode(vector),
+                            contentHash = EmbeddingVectorCodec.sha256(currentText),
+                            embeddedAt = embeddedAt
+                        )
+                    )
+                    null
+                }
+            }
         }
-        val currentText = memoryText(memory)
-        if (EmbeddingText.canonical(sourceTextSnapshot) != currentText) {
-            memoryEmbeddingDao.deleteForMemory(memory.id)
-            throw IllegalArgumentException(
-                "El recuerdo cambió mientras se generaba el vector. Vuelve a indexarlo."
-            )
-        }
-        memoryEmbeddingDao.upsert(
-            MemoryEmbeddingEntity(
-                memoryId = memory.id,
-                modelId = modelId,
-                modelRevision = modelRevision,
-                dimension = vector.size,
-                vectorData = EmbeddingVectorCodec.encode(vector),
-                contentHash = EmbeddingVectorCodec.sha256(currentText),
-                embeddedAt = embeddedAt
-            )
-        )
+        failure?.let { throw IllegalArgumentException(it) }
     }
 
     suspend fun indexSourceChunk(
@@ -83,27 +88,35 @@ class EmbeddingStore(
         sourceTextSnapshot: String,
         vector: FloatArray,
         embeddedAt: Long = System.currentTimeMillis()
-    ) = transactionRunner.withTransaction {
-        validateModelIdentity(modelId, modelRevision)
-        validateVector(vector)
-        val chunk = sourceChunkDao.findById(chunkId)
-            ?: throw IllegalArgumentException("El fragmento de origen ya no existe.")
-        val currentText = chunkText(chunk)
-        if (EmbeddingText.canonical(sourceTextSnapshot) != currentText) {
-            sourceChunkEmbeddingDao.deleteForChunk(chunk.id)
-            throw IllegalArgumentException("El fragmento cambió mientras se generaba el vector. Vuelve a indexarlo.")
+    ) {
+        val failure = transactionRunner.withTransaction {
+            validateModelIdentity(modelId, modelRevision)
+            validateVector(vector)
+            val chunk = sourceChunkDao.findById(chunkId)
+            if (chunk == null) {
+                "El fragmento de origen ya no existe."
+            } else {
+                val currentText = chunkText(chunk)
+                if (EmbeddingText.canonical(sourceTextSnapshot) != currentText) {
+                    sourceChunkEmbeddingDao.deleteForChunk(chunk.id)
+                    "El fragmento cambió mientras se generaba el vector. Vuelve a indexarlo."
+                } else {
+                    sourceChunkEmbeddingDao.upsert(
+                        SourceChunkEmbeddingEntity(
+                            chunkId = chunk.id,
+                            modelId = modelId,
+                            modelRevision = modelRevision,
+                            dimension = vector.size,
+                            vectorData = EmbeddingVectorCodec.encode(vector),
+                            contentHash = EmbeddingVectorCodec.sha256(currentText),
+                            embeddedAt = embeddedAt
+                        )
+                    )
+                    null
+                }
+            }
         }
-        sourceChunkEmbeddingDao.upsert(
-            SourceChunkEmbeddingEntity(
-                chunkId = chunk.id,
-                modelId = modelId,
-                modelRevision = modelRevision,
-                dimension = vector.size,
-                vectorData = EmbeddingVectorCodec.encode(vector),
-                contentHash = EmbeddingVectorCodec.sha256(currentText),
-                embeddedAt = embeddedAt
-            )
-        )
+        failure?.let { throw IllegalArgumentException(it) }
     }
 
     /** Persists only entries whose text snapshot is still current after batch inference. */
@@ -180,16 +193,16 @@ class EmbeddingStore(
     override suspend fun currentMemoryEmbeddings(
         modelId: String,
         modelRevision: String
-    ): List<CurrentMemoryEmbedding> {
+    ): List<CurrentMemoryEmbedding> = transactionRunner.withTransaction {
         validateModelIdentity(modelId, modelRevision)
         val storedEmbeddings = memoryEmbeddingDao.findAllForModel(modelId, modelRevision)
-        if (storedEmbeddings.isEmpty()) return emptyList()
+        if (storedEmbeddings.isEmpty()) return@withTransaction emptyList()
         val memories = storedEmbeddings.map { it.memoryId }.distinct()
             .chunked(SQLITE_SAFE_BIND_LIMIT)
             .flatMap { ids -> memoryDao.findByIds(ids) }
             .associateBy { it.id }
 
-        return storedEmbeddings.mapNotNull { stored ->
+        storedEmbeddings.mapNotNull { stored ->
             val memory = memories[stored.memoryId] ?: return@mapNotNull null
             if (memory.sensitive) {
                 memoryEmbeddingDao.deleteForMemory(memory.id)
@@ -207,16 +220,16 @@ class EmbeddingStore(
     override suspend fun currentSourceChunkEmbeddings(
         modelId: String,
         modelRevision: String
-    ): List<CurrentSourceChunkEmbedding> {
+    ): List<CurrentSourceChunkEmbedding> = transactionRunner.withTransaction {
         validateModelIdentity(modelId, modelRevision)
         val storedEmbeddings = sourceChunkEmbeddingDao.findAllForModel(modelId, modelRevision)
-        if (storedEmbeddings.isEmpty()) return emptyList()
+        if (storedEmbeddings.isEmpty()) return@withTransaction emptyList()
         val chunks = storedEmbeddings.map { it.chunkId }.distinct()
             .chunked(SQLITE_SAFE_BIND_LIMIT)
             .flatMap { ids -> sourceChunkDao.findByIds(ids) }
             .associateBy { it.id }
 
-        return storedEmbeddings.mapNotNull { stored ->
+        storedEmbeddings.mapNotNull { stored ->
             val chunk = chunks[stored.chunkId] ?: return@mapNotNull null
             if (EmbeddingVectorCodec.sha256(chunkText(chunk)) != stored.contentHash) {
                 sourceChunkEmbeddingDao.deleteForChunk(chunk.id)
