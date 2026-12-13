@@ -181,6 +181,50 @@ class MemoryMigrationTest {
                     modelRevision = "test-revision"
                 )
             )
+
+            val pendingSource = source.copy(
+                id = "pending-source",
+                displayName = "pending.txt",
+                sha256 = "pending-source-hash",
+                privatePath = "sources/pending-source.txt",
+                ingestionStatus = "pending"
+            )
+            database.sourceDao().insert(pendingSource)
+            database.sourceChunkDao().insertAll(
+                listOf(
+                    SourceChunkEntity(
+                        id = "pending-chunk",
+                        sourceId = pendingSource.id,
+                        chunkIndex = 0,
+                        content = "Fragmento todavía pendiente",
+                        charStart = 0,
+                        charEnd = 28,
+                        createdAt = 320L
+                    )
+                )
+            )
+            database.sourceChunkEmbeddingDao().upsert(
+                SourceChunkEmbeddingEntity(
+                    chunkId = "pending-chunk",
+                    modelId = "intfloat/multilingual-e5-small",
+                    modelRevision = "test-revision",
+                    dimension = 384,
+                    vectorData = ByteArray(384 * 4),
+                    contentHash = "pending-chunk-hash",
+                    embeddedAt = 330L
+                )
+            )
+            val readyEmbeddingPage = database.sourceChunkEmbeddingDao().findPageForModel(
+                modelId = "intfloat/multilingual-e5-small",
+                modelRevision = "test-revision",
+                afterChunkId = "",
+                limit = 10
+            )
+            assertEquals(
+                "La recuperación semántica debe excluir fuentes que aún no están listas",
+                listOf("migration-chunk"),
+                readyEmbeddingPage.map { it.chunkId }
+            )
             val chunks = database.sourceChunkDao().observeChunks(source.id).first()
             assertEquals(1, chunks.size)
             assertEquals("Texto de prueba", chunks.single().content)
