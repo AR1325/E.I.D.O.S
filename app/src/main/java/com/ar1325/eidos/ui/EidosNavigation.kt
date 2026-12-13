@@ -78,6 +78,8 @@ internal fun EidosGraphScreen(
             memoryById.containsKey(it.fromMemoryId) &&
             memoryById.containsKey(it.toMemoryId)
     }
+    val confirmedColor = MaterialTheme.colorScheme.primary
+    val proposedColor = MaterialTheme.colorScheme.tertiary
     Column(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -118,8 +120,8 @@ internal fun EidosGraphScreen(
                         val to = positions[indexById[edge.toMemoryId] ?: return@forEach]
                         drawLine(
                             color = if (edge.status == RelationshipStatuses.PROPOSED)
-                                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.65f)
-                            else MaterialTheme.colorScheme.primary.copy(alpha = 0.72f),
+                                proposedColor.copy(alpha = 0.65f)
+                            else confirmedColor.copy(alpha = 0.72f),
                             start = from,
                             end = to,
                             strokeWidth = 2.dp.toPx(),
@@ -131,12 +133,12 @@ internal fun EidosGraphScreen(
                     }
                     positions.forEachIndexed { index, point ->
                         drawCircle(
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                            color = confirmedColor.copy(alpha = 0.16f),
                             radius = 15.dp.toPx(),
                             center = point
                         )
                         drawCircle(
-                            color = MaterialTheme.colorScheme.primary,
+                            color = confirmedColor,
                             radius = 6.dp.toPx(),
                             center = point
                         )
