@@ -35,7 +35,7 @@ class HybridRetrievalRepositoryTest {
             sourceRows = listOf(SourceChunkSearchRow(chunk, "notes.md", "text/markdown")),
             evidence = listOf(evidenceMemory),
             relationships = listOf(relationship),
-            memories = listOf(graphNeighbor)
+            memories = listOf(lexicalMemory, semanticMemory, graphNeighbor)
         )
         val lexical = RetrievalResult(
             query = "astronomía",
