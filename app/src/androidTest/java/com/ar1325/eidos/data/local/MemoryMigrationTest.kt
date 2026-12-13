@@ -313,6 +313,28 @@ class MemoryMigrationTest {
                     embeddedAt = 370L
                 )
             )
+            database.memoryEmbeddingDao().upsert(
+                MemoryEmbeddingEntity(
+                    memoryId = 7L,
+                    modelId = "intfloat/multilingual-e5-small",
+                    modelRevision = "sensitive-trigger-test",
+                    dimension = 384,
+                    vectorData = ByteArray(384 * 4),
+                    contentHash = "sensitive-trigger-hash",
+                    embeddedAt = 375L
+                )
+            )
+            val memoryBeforeSensitive = database.memoryDao().findById(7L)!!
+            database.memoryDao().update(memoryBeforeSensitive.copy(sensitive = true))
+            assertEquals(
+                null,
+                database.memoryEmbeddingDao().find(
+                    memoryId = 7L,
+                    modelId = "intfloat/multilingual-e5-small",
+                    modelRevision = "sensitive-trigger-test"
+                )
+            )
+            database.memoryDao().update(memoryBeforeSensitive.copy(sensitive = false))
             database.openHelper.writableDatabase.execSQL(
                 "UPDATE source_chunks SET content = ? WHERE id = ?",
                 arrayOf("Fragmento actualizado", "migration-chunk-update")
