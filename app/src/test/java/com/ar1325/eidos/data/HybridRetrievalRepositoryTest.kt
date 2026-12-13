@@ -27,9 +27,9 @@ class HybridRetrievalRepositoryTest {
         val candidates = FakeCandidates(
             memories = listOf(
                 CurrentMemoryEmbedding(lexicalMemory, floatArrayOf(0f, 1f)),
-                CurrentMemoryEmbedding(semanticMemory, floatArrayOf(1f, 0f))
+                CurrentMemoryEmbedding(semanticMemory, floatArrayOf(0.7f, 0.7f))
             ),
-            chunks = listOf(CurrentSourceChunkEmbedding(chunk, floatArrayOf(0.9f, 0.1f)))
+            chunks = listOf(CurrentSourceChunkEmbedding(chunk, floatArrayOf(1f, 0f)))
         )
         val dao = FakeRetrievalDao(
             sourceRows = listOf(SourceChunkSearchRow(chunk, "notes.md", "text/markdown")),
