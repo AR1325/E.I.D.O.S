@@ -29,7 +29,10 @@ data class TokenizedSequence(
 )
 
 /** Tokenizer must add the model's required special tokens and truncate to the requested limit. */
-fun interface LocalEmbeddingTokenizer {
+interface LocalEmbeddingTokenizer {
+    /** Actual padding token ID from the loaded tokenizer, when it declares one. */
+    val padTokenId: Long? get() = null
+
     fun encode(text: String, maxSequenceTokens: Int): TokenizedSequence
 }
 

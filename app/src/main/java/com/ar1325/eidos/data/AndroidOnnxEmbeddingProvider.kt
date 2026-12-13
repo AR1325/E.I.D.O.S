@@ -55,7 +55,7 @@ class AndroidOnnxEmbeddingProvider(
                             }
                         }
                     }
-                    val batch = OnnxBatchEncoder.encode(encoded, descriptor.padTokenId)
+                    val batch = OnnxBatchEncoder.encode(encoded, tokenizer.padTokenId ?: descriptor.padTokenId)
                     coroutineContext.ensureActive()
                     addAll(runBatch(state, batch))
                     coroutineContext.ensureActive()

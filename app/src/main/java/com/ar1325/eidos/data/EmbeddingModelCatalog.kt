@@ -44,7 +44,8 @@ object EmbeddingModelCatalog {
             pooling = EmbeddingPoolingStrategy.MEAN,
             l2Normalized = true,
             outputName = "last_hidden_state",
-            padTokenId = 1L
+            // Fallback only; the tokenizer adapter supplies its actual <pad> token ID.
+            padTokenId = 0L
         ),
         sourceRepository = "Xenova/multilingual-e5-small",
         sourceRevision = MULTILINGUAL_E5_SMALL_REVISION,

@@ -26,6 +26,11 @@ class HuggingFaceJsonLocalTokenizer(
         TextFrontEnds.fromTokenizerJson(tokenizerJson, tokenizerConfig)
     }
 
+    override val padTokenId: Long by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        tokenizer.specialTokens.pad?.toLong()
+            ?: throw IllegalStateException("El tokenizer local no define un token de padding.")
+    }
+
     override fun encode(text: String, maxSequenceTokens: Int): TokenizedSequence {
         require(text.isNotBlank()) { "El texto para tokenizar está vacío." }
         require(maxSequenceTokens > 0) { "El límite de tokens debe ser positivo." }
