@@ -99,6 +99,7 @@ class EmbeddingIndexingService(
             if (batch.isEmpty()) break
             val snapshots = batch.map { memory -> memory to EmbeddingText.memory(memory) }
             val vectors = provider.embed(snapshots.map { (memory, text) -> model.passagePrefix + text })
+            currentCoroutineContext().ensureActive()
             validateBatch(vectors, snapshots.size)
             val drafts = snapshots.mapIndexed { index, (memory, text) ->
                 MemoryEmbeddingDraft(memory.id, text, vectors[index])
@@ -116,6 +117,7 @@ class EmbeddingIndexingService(
             if (batch.isEmpty()) break
             val snapshots = batch.map { chunk -> chunk to EmbeddingText.sourceChunk(chunk) }
             val vectors = provider.embed(snapshots.map { (_, text) -> model.passagePrefix + text })
+            currentCoroutineContext().ensureActive()
             validateBatch(vectors, snapshots.size)
             val drafts = snapshots.mapIndexed { index, (chunk, text) ->
                 SourceChunkEmbeddingDraft(chunk.id, text, vectors[index])
