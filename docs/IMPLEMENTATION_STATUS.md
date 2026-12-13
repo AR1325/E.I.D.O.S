@@ -1,57 +1,70 @@
 # Estado de implementación
 
-## Android Foundation + Cognitive Memory Core
+## EIDOS Android · Cognitive Memory Core
 
-**Rama:** feature/android-foundation  
-**Versión preparada:** 0.4.0-alpha06  
-**Estado:** ingesta inicial de documentos de texto, vinculación de fragmentos como evidencia y persistencia de propuestas de aprendizaje implementadas sobre Room v4. La CI del nuevo HEAD y la validación en Galaxy A55 siguen pendientes.
+**Versión de aplicación:** 0.5.0-alpha09  
+**Base de datos:** Room v9  
+**Rama de trabajo:** `feature/semantic-engine-robustness`  
+**PR activo:** [#9 · Stream semantic retrieval and harden embedding pagination](https://github.com/AR1325/E.I.D.O.S/pull/9)  
+**Estado:** motor de memoria local, ingesta de fuentes, embeddings locales opcionales y recuperación híbrida implementados. La recuperación semántica sigue siendo experimental hasta superar las mediciones de calidad y rendimiento en el Galaxy A55.
 
-### Implementado
+## Implementado
+
 - Kotlin, Jetpack Compose y Material 3.
-- Room/SQLite local; el manifiesto no declara permiso INTERNET.
-- Gradle Wrapper oficial 9.6.0.
+- Room/SQLite local. El manifiesto no declara permiso `INTERNET`.
 - Captura, edición, búsqueda y eliminación de recuerdos.
-- Tipos y estados epistémicos.
-- UUID estable, procedencia, marcas temporales e historial de revisiones.
-- Intervalos de validez por revisión, cerrados transaccionalmente al editar.
-- Relaciones tipadas y propuestas que requieren revisión.
-- Selector Android OpenDocument para archivos de texto.
-- Copia del documento original al almacenamiento privado de la aplicación.
-- Metadatos de origen, ruta privada relativa, MIME, tamaño y SHA-256.
-- Extracción UTF-8 con rechazo de contenido binario y límite de 4 MiB.
-- Fragmentos con índices y offsets de caracteres que apuntan al texto extraído.
-- Deduplicación por hash.
-- Biblioteca de fuentes y lectura de fragmentos.
-- Vinculación de un fragmento a un recuerdo como evidencia, conservando sourceId y el rango de caracteres.
-- Pruebas unitarias del chunker, deduplicación y referencias de evidencia.
-- Propuestas de aprendizaje persistentes con tipo, valor sugerido, justificación, resumen de evidencia y confianza opcional.
-- Revisión explícita de propuestas: aceptar, rechazar o corregir; las correcciones requieren nota y una propuesta solo puede revisarse una vez.
-- Las propuestas asociadas a un recuerdo respetan su ciclo de vida mediante clave foránea con borrado en cascada.
+- Tipos y estados epistémicos, UUID estable, procedencia, marcas temporales e historial de revisiones.
+- Intervalos de validez por revisión y relaciones tipadas.
+- Propuestas de aprendizaje persistentes con revisión explícita.
+- Importación de documentos de texto UTF-8 al almacenamiento privado, hash SHA-256, deduplicación y fragmentación con offsets de caracteres.
+- Biblioteca de fuentes y vinculación de fragmentos como evidencia.
+- Índices FTS para recuerdos y fragmentos de fuentes.
+- Almacenamiento de embeddings versionados para recuerdos y fragmentos, con invalidación cuando cambia el contenido o se elimina la entidad.
+- Instalación manual y verificada de los archivos locales del modelo multilingual-e5-small. Los pesos no se incluyen en Git ni se descargan automáticamente desde la aplicación.
+- Inferencia ONNX Runtime Android con proveedor CPU, tokenizer local, normalización de vectores y liberación explícita de sesión.
+- Indexación por lotes iniciada por el usuario, cancelable y con validación de que el contenido no haya cambiado durante la inferencia.
+- Recuperación híbrida opcional: búsqueda léxica + candidatos semánticos + fusión por ranking, evidencia y relaciones.
+- Recuperación semántica paginada por clave, con memoria acotada y selección global top-K entre recuerdos y fragmentos.
+- Ranking de páginas fuera del dispatcher principal mediante `Dispatchers.Default`.
+- Filtrado de recuerdos sensibles y de fuentes que no hayan terminado la ingesta.
+- Índices compuestos Room para `(modelId, modelRevision, memoryId/chunkId)`, con migración v8→v9.
 
-### Formatos de ingesta inicial
-TXT, Markdown, CSV, JSON, XML, HTML, YAML, LOG y PROPERTIES cuando el proveedor entrega texto UTF-8. No se intenta interpretar formatos binarios como texto plano.
+## Base de datos y migraciones
 
-### Migración
-Room v1→v2 conserva los recuerdos y crea revisiones iniciales. Room v2→v3 añade la ruta privada y estado de ingesta a las fuentes, además de source_chunks. Room v3→v4 añade learning_proposals e índices de revisión. La prueba instrumentada recorre la cadena desde v1 a v4 y comprueba recuerdos, fuentes, fragmentos y revisión de una propuesta. No se declara aprobada hasta que la CI la ejecute correctamente.
+La versión actual es Room v9. La cadena de migración implementada es v1→v2→v3→v4→v5→v6→v7→v8→v9.
 
-### Validación
-- Las ejecuciones anteriores confirmaron builds y pruebas unitarias en commits previos.
-- Alpha05 está pendiente de completar su propia CI, incluida la migración instrumentada.
-- Prueba en Galaxy A55 todavía pendiente.
+La migración v8→v9 reemplaza los índices de embeddings por índices compuestos que incluyen el identificador de entidad al final, para apoyar la lectura paginada estable. La prueba instrumentada verifica los índices y el filtrado de fuentes no listas.
 
-### Pendiente
-1. Validar la migración 1→2→3 y la importación en emulador.
-2. Probar en Galaxy A55 selección, copia, extracción, deduplicación y persistencia.
-3. Añadir extracción de PDF/DOCX y OCR después de contar con pruebas específicas.
-4. Incorporar FTS5 y consultas por fuente/fragmento.
-5. Añadir eliminación de fuentes con limpieza de originales y fragmentos.
-6. Implementar exportación/restauración y cifrado sensible.
-7. Añadir interfaz para revisar propuestas y registrar feedback contextual.
+**Pendiente de mantenimiento:** el repositorio todavía no contiene los JSON exportados de Room en `app/schemas/`, aunque KSP está configurado con `room.schemaLocation`. No se deben fabricar esos archivos a mano. La CI debe comprobar que Room los genere y conservar el resultado como artefacto; después deben incorporarse al control de versiones desde la salida generada real.
 
-### No implementado
-- PDF, DOCX, XLSX y OCR.
-- FTS5 y búsqueda semántica.
-- Embeddings y motor LLM local.
-- Cifrado de campos sensibles y exportación/restauración.
+## Recuperación semántica: límites conocidos
 
-No declarar la fase completa hasta superar CI, prueba de migración e instalación en el dispositivo objetivo.
+- La lectura de embeddings está paginada y mantiene en memoria solo los mejores candidatos globales.
+- El algoritmo todavía recorre todas las páginas de embeddings. Por tanto, reduce el pico de memoria, pero conserva un coste de lectura y ranking O(N) respecto al número de vectores.
+- No se ha aprobado todavía HNSW ni otro índice ANN. Primero se debe comparar la búsqueda exacta con una alternativa aproximada usando el mismo corpus y medir latencia, RAM y Recall@K.
+- No hay resultados de rendimiento medidos en el Galaxy A55 físico.
+- La síntesis de respuestas mediante un LLM local todavía no está implementada.
+
+## Validación
+
+La CI del PR #9 ejecuta pruebas unitarias, compilación del APK debug, migraciones instrumentadas en emulador, instalación y lanzamiento. El estado debe consultarse en el workflow asociado al HEAD actual; no se debe declarar aprobado mientras siga ejecutándose.
+
+Pendiente de validación física en Galaxy A55:
+- Carga en frío y tiempo hasta el primer embedding.
+- Latencia p50/p95 de embedding y recuperación completa.
+- Rendimiento con 100, 1.000, 5.000 y, si es viable, 10.000+ vectores.
+- RAM pico y retenida, almacenamiento, temperatura, throttling y batería.
+- Calidad en español mediante Recall@5/10, MRR@10 y nDCG@10.
+
+El protocolo reproducible está en [SEMANTIC_RETRIEVAL_BENCHMARK.md](SEMANTIC_RETRIEVAL_BENCHMARK.md). El protocolo del futuro modelo generativo está en [DEVICE_BENCHMARK.md](DEVICE_BENCHMARK.md).
+
+## Próximas tareas
+
+1. Cerrar la exportación y versionado de esquemas Room generados.
+2. Ejecutar benchmarks controlados con corpus sintético y luego con datos de prueba en el Galaxy A55.
+3. Comparar búsqueda exacta paginada frente a HNSW/ANN sin cambiar el motor por intuición.
+4. Revisar ciclo de vida de borrado de fuentes y recuerdos, incluida la limpieza de originales, fragmentos, evidencias y embeddings.
+5. Añadir pruebas end-to-end con el par ONNX + tokenizer real.
+6. Diseñar exportación/restauración y protección de datos sensibles antes de incorporar síntesis generativa.
+
+No declarar el motor semántico listo para producción ni iniciar la integración de un LLM generativo hasta superar las pruebas de integridad, privacidad, calidad y rendimiento en el dispositivo objetivo.
