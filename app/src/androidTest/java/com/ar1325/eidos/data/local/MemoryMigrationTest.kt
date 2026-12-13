@@ -45,6 +45,16 @@ class MemoryMigrationTest {
             .build()
 
         try {
+            database.query(
+                "SELECT name FROM sqlite_master WHERE type = 'index' AND name IN (?, ?)",
+                arrayOf(
+                    "index_memory_embeddings_modelId_modelRevision_memoryId",
+                    "index_source_chunk_embeddings_modelId_modelRevision_chunkId"
+                )
+            ).use { cursor ->
+                assertEquals("Las consultas paginadas deben tener índices compuestos", 2, cursor.count)
+            }
+
             val first = database.memoryDao().findById(7L)
             val second = database.memoryDao().findById(8L)
 
