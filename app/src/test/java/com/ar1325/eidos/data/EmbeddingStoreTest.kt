@@ -2,8 +2,6 @@ package com.ar1325.eidos.data
 
 import androidx.sqlite.db.SupportSQLiteQuery
 import com.ar1325.eidos.data.local.MemoryDao
-import com.ar1325.eidos.data.LocalEmbeddingProvider
-import com.ar1325.eidos.data.EmbeddingModelDescriptor
 import com.ar1325.eidos.data.local.MemoryEmbeddingDao
 import com.ar1325.eidos.data.local.MemoryEmbeddingEntity
 import com.ar1325.eidos.data.local.MemoryEntity
@@ -15,6 +13,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
