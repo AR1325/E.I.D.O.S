@@ -126,6 +126,7 @@ class HybridRetrievalRepository(
 
         val selectedMemories = selectedMemoryIds.chunked(SQLITE_SAFE_BIND_LIMIT)
             .flatMap { ids -> if (ids.isEmpty()) emptyList() else dao.findMemories(ids) }
+            .filterNot { it.sensitive }
             .associateBy { it.id }
         val sourceRows = selectedChunkIds.chunked(SQLITE_SAFE_BIND_LIMIT)
             .flatMap { ids -> if (ids.isEmpty()) emptyList() else dao.findSourceChunks(ids) }
