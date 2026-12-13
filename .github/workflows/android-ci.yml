@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, feature/android-foundation, feature/eidos-visual-identity, feature/interactive-cognitive-graph]
   push:
-    branches: [main, feature/eidos-visual-identity, feature/interactive-cognitive-graph]
+    branches: [main, feature/eidos-visual-identity, feature/interactive-cognitive-graph, feature/capture-experience-polish]
   workflow_dispatch:
 
 permissions:
