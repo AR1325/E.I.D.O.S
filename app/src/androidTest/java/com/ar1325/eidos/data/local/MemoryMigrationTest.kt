@@ -7,6 +7,7 @@ import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ar1325.eidos.data.LearningProposalRepository
+import com.ar1325.eidos.data.RetrievalRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -143,6 +144,24 @@ class MemoryMigrationTest {
             ).use { cursor ->
                 assertTrue("El índice debe encontrar fragmentos de documentos", cursor.moveToFirst())
             }
+            database.memoryEvidenceDao().insert(
+                MemoryEvidenceEntity(
+                    id = "retrieval-evidence",
+                    memoryId = 7L,
+                    sourceId = source.id,
+                    evidenceType = "excerpt",
+                    locator = "chars:0-15",
+                    excerpt = "Texto de prueba",
+                    note = null,
+                    epistemicStatus = EpistemicStatuses.OBSERVED,
+                    createdAt = 350L
+                )
+            )
+            val retrieval = RetrievalRepository(database.retrievalDao()).search("prueba")
+            assertEquals(1, retrieval.sourceMatches.size)
+            assertEquals("legacy.txt", retrieval.sourceMatches.single().sourceName)
+            assertEquals(listOf(7L), retrieval.sourceLinkedMemories.map { it.id })
+
             database.execSQL("DELETE FROM source_chunks WHERE id = ?", arrayOf("migration-chunk"))
             database.query(
                 "SELECT rowid FROM source_chunks_fts WHERE source_chunks_fts MATCH ?",
@@ -150,6 +169,10 @@ class MemoryMigrationTest {
             ).use { cursor ->
                 assertTrue("El índice debe retirar fragmentos eliminados", !cursor.moveToFirst())
             }
+
+            val retrievalAfterDelete = RetrievalRepository(database.retrievalDao()).search("prueba")
+            assertTrue(retrievalAfterDelete.sourceMatches.isEmpty())
+            assertTrue(retrievalAfterDelete.sourceLinkedMemories.isEmpty())
 
             val proposal = LearningProposalEntity(
                 id = "proposal-migration",
