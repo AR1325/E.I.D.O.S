@@ -14,8 +14,12 @@ interface MemoryEmbeddingDao {
     suspend fun upsertAll(embeddings: List<MemoryEmbeddingEntity>)
 
     @Query(
-        "SELECT * FROM memory_embeddings " +
-            "WHERE memoryId = :memoryId AND modelId = :modelId AND modelRevision = :modelRevision LIMIT 1"
+        "SELECT memory_embeddings.* FROM memory_embeddings " +
+            "INNER JOIN memories ON memories.id = memory_embeddings.memoryId " +
+            "WHERE memory_embeddings.memoryId = :memoryId " +
+            "AND memory_embeddings.modelId = :modelId " +
+            "AND memory_embeddings.modelRevision = :modelRevision " +
+            "AND memories.deletedAt IS NULL AND memories.sensitive = 0 LIMIT 1"
     )
     suspend fun find(
         memoryId: Long,
@@ -23,15 +27,33 @@ interface MemoryEmbeddingDao {
         modelRevision: String
     ): MemoryEmbeddingEntity?
 
-    @Query("SELECT * FROM memory_embeddings WHERE modelId = :modelId AND modelRevision = :modelRevision")
+    @Query(
+        "SELECT memory_embeddings.* FROM memory_embeddings " +
+            "INNER JOIN memories ON memories.id = memory_embeddings.memoryId " +
+            "WHERE memory_embeddings.modelId = :modelId " +
+            "AND memory_embeddings.modelRevision = :modelRevision " +
+            "AND memories.deletedAt IS NULL AND memories.sensitive = 0"
+    )
     suspend fun findAllForModel(modelId: String, modelRevision: String): List<MemoryEmbeddingEntity>
 
-    @Query("SELECT * FROM memory_embeddings WHERE modelId = :modelId AND modelRevision = :modelRevision AND memoryId IN (:memoryIds)")
+    @Query(
+        "SELECT memory_embeddings.* FROM memory_embeddings " +
+            "INNER JOIN memories ON memories.id = memory_embeddings.memoryId " +
+            "WHERE memory_embeddings.modelId = :modelId " +
+            "AND memory_embeddings.modelRevision = :modelRevision " +
+            "AND memory_embeddings.memoryId IN (:memoryIds) " +
+            "AND memories.deletedAt IS NULL AND memories.sensitive = 0"
+    )
     suspend fun findForMemories(modelId: String, modelRevision: String, memoryIds: List<Long>): List<MemoryEmbeddingEntity>
 
     @Query(
-        "SELECT * FROM memory_embeddings WHERE modelId = :modelId AND modelRevision = :modelRevision " +
-            "AND memoryId > :afterMemoryId ORDER BY memoryId LIMIT :limit"
+        "SELECT memory_embeddings.* FROM memory_embeddings " +
+            "INNER JOIN memories ON memories.id = memory_embeddings.memoryId " +
+            "WHERE memory_embeddings.modelId = :modelId " +
+            "AND memory_embeddings.modelRevision = :modelRevision " +
+            "AND memory_embeddings.memoryId > :afterMemoryId " +
+            "AND memories.deletedAt IS NULL AND memories.sensitive = 0 " +
+            "ORDER BY memory_embeddings.memoryId LIMIT :limit"
     )
     suspend fun findPageForModel(
         modelId: String,
@@ -56,8 +78,13 @@ interface SourceChunkEmbeddingDao {
     suspend fun upsertAll(embeddings: List<SourceChunkEmbeddingEntity>)
 
     @Query(
-        "SELECT * FROM source_chunk_embeddings " +
-            "WHERE chunkId = :chunkId AND modelId = :modelId AND modelRevision = :modelRevision LIMIT 1"
+        "SELECT source_chunk_embeddings.* FROM source_chunk_embeddings " +
+            "INNER JOIN source_chunks ON source_chunks.id = source_chunk_embeddings.chunkId " +
+            "INNER JOIN sources ON sources.id = source_chunks.sourceId " +
+            "WHERE source_chunk_embeddings.chunkId = :chunkId " +
+            "AND source_chunk_embeddings.modelId = :modelId " +
+            "AND source_chunk_embeddings.modelRevision = :modelRevision " +
+            "AND sources.ingestionStatus = 'ready' AND sources.sensitive = 0 LIMIT 1"
     )
     suspend fun find(
         chunkId: String,

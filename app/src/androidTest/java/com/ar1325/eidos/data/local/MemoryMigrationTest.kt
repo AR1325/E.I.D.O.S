@@ -314,6 +314,18 @@ class MemoryMigrationTest {
             )
             database.sourceDao().update(protectedSource.copy(sensitive = false).copy(sensitive = true))
             assertTrue(
+                "La consulta masiva no debe leer BLOBs de fuentes sensibles",
+                database.sourceChunkEmbeddingDao().findAllForModel(
+                    "intfloat/multilingual-e5-small", "sensitive-source-test"
+                ).isEmpty()
+            )
+            assertTrue(
+                "La lectura puntual no debe devolver vectores de fuentes sensibles",
+                database.sourceChunkEmbeddingDao().find(
+                    "sensitive-chunk", "intfloat/multilingual-e5-small", "sensitive-source-test"
+                ) == null
+            )
+            assertTrue(
                 "Al volver a marcar la fuente como sensible, sus vectores deben desaparecer",
                 database.sourceChunkEmbeddingDao().findPageForModel(
                     "intfloat/multilingual-e5-small", "sensitive-source-test", "", 10
@@ -495,6 +507,18 @@ class MemoryMigrationTest {
             )
             val memoryBeforeSensitive = database.memoryDao().findById(7L)!!
             database.memoryDao().update(memoryBeforeSensitive.copy(sensitive = true))
+            assertTrue(
+                "Las consultas masivas no deben devolver vectores de recuerdos sensibles",
+                database.memoryEmbeddingDao().findAllForModel(
+                    "intfloat/multilingual-e5-small", "sensitive-trigger-test"
+                ).isEmpty()
+            )
+            assertTrue(
+                "Las lecturas paginadas no deben devolver vectores de recuerdos sensibles",
+                database.memoryEmbeddingDao().findPageForModel(
+                    "intfloat/multilingual-e5-small", "sensitive-trigger-test", 0L, 10
+                ).isEmpty()
+            )
             assertEquals(
                 null,
                 database.memoryEmbeddingDao().find(
