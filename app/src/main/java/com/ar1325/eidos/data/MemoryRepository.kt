@@ -8,6 +8,7 @@ import com.ar1325.eidos.data.local.MemoryRevisionEntity
 import com.ar1325.eidos.data.local.MemoryTypes
 import kotlinx.coroutines.flow.Flow
 import androidx.sqlite.db.SimpleSQLiteQuery
+import java.text.Normalizer
 import java.util.Locale
 import java.util.UUID
 
@@ -142,6 +143,12 @@ class MemoryRepository(
     suspend fun delete(memory: MemoryEntity) {
         dao.delete(memory)
     }
+
+    private fun normalize(value: String): String =
+        Normalizer.normalize(value, Normalizer.Form.NFKC)
+            .lowercase(Locale.ROOT)
+            .trim()
+            .replace(Regex("\\s+"), " ")
 
     private fun ftsExpression(value: String): String {
         val tokens = value.lowercase(Locale.ROOT)
