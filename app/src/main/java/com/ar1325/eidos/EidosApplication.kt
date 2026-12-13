@@ -12,6 +12,7 @@ import com.ar1325.eidos.data.EmbeddingStore
 import com.ar1325.eidos.data.EmbeddingIndexingService
 import com.ar1325.eidos.data.HybridRetrievalRepository
 import com.ar1325.eidos.data.LocalEmbeddingRuntimeFactory
+import com.ar1325.eidos.data.EmbeddingModelCatalog
 import com.ar1325.eidos.data.AndroidLocalEmbeddingModelInstaller
 import com.ar1325.eidos.data.LocalEmbeddingProvider
 import com.ar1325.eidos.data.LearningProposalRepository
