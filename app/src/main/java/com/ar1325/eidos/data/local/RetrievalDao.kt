@@ -23,7 +23,7 @@ interface RetrievalDao {
     @Query(
         "SELECT source_chunks.*, sources.displayName AS sourceName, sources.mimeType AS sourceMimeType " +
             "FROM source_chunks INNER JOIN sources ON sources.id = source_chunks.sourceId " +
-            "WHERE sources.ingestionStatus = 'ready' AND source_chunks.id IN (:chunkIds)"
+            "WHERE sources.ingestionStatus = 'ready' AND sources.sensitive = 0 AND source_chunks.id IN (:chunkIds)"
     )
     suspend fun findSourceChunks(chunkIds: List<String>): List<SourceChunkSearchRow>
 

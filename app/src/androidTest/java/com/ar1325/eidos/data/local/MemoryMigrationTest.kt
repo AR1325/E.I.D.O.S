@@ -259,6 +259,10 @@ class MemoryMigrationTest {
                 )
             )
             assertTrue(
+                "La resolución directa de fragmentos también debe excluir fuentes sensibles",
+                database.retrievalDao().findSourceChunks(listOf("sensitive-chunk")).isEmpty()
+            )
+            assertTrue(
                 "Los vectores de fuentes sensibles no deben aparecer en páginas semánticas",
                 database.sourceChunkEmbeddingDao().findPageForModel(
                     "intfloat/multilingual-e5-small", "sensitive-source-test", "", 10
@@ -277,6 +281,11 @@ class MemoryMigrationTest {
                 assertTrue("Los fragmentos sensibles no deben incluirse en FTS", !cursor.moveToFirst())
             }
             database.sourceDao().update(protectedSource.copy(sensitive = false))
+            assertEquals(
+                "Una fuente no sensible vuelve a estar disponible en la resolución de fragmentos",
+                listOf("sensitive-chunk"),
+                database.retrievalDao().findSourceChunks(listOf("sensitive-chunk")).map { it.chunk.id }
+            )
             assertEquals(
                 "Una fuente no sensible y lista vuelve a estar disponible para recuperación semántica",
                 listOf("sensitive-chunk"),
