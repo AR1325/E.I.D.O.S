@@ -2,13 +2,11 @@
 
 ## Approved direction
 
-The finalized identity is built around the nested geometric network mark, mineral/mint linework, generous negative space, and a restrained near-black ground.
+EIDOS uses the finalized geometric network mark, pale mineral/mint linework, generous negative space, and a restrained near-black ground. The supplied artwork is the visual source of truth; the application uses optimized raster copies rather than redrawing the mark.
 
-- **Primary in-app mark:** dark geometric symbol, rendered as a vector drawable so it stays crisp at small sizes.
-- **Launcher icon:** the same mark, enlarged within Android's adaptive-icon safe area and placed over the deep mineral background.
-- **Wordmark descriptor:** `INTELLIGENCE APPLICATION`.
-- **Brand statement:** `A NEW FRAMEWORK FOR INTELLIGENCE`.
+- **Primary in-app mark:** the exact dark-background symbol supplied in the finalized pack, used in the app header.
+- **Launcher icon:** the same approved symbol, with its original dark ground and extra safe-area margin for Android adaptive-icon masking.
+- **Empty state:** the exact vertical lockup, including the wordmark, `INTELLIGENCE APPLICATION`, and `A NEW FRAMEWORK FOR INTELLIGENCE`.
+- **Light variants:** retained as brand reference artwork in the supplied `EIDOS.zip`; the dark variants are used in the dark app UI.
 
-## Source artwork
-
-The four approved raster compositions supplied for this release are retained in the conversation's original `EIDOS.zip`. The Android resources intentionally use a vector rendition of the geometric mark for sharp scaling, accessibility, and smaller APK size. The uploaded artwork remains the visual source of truth; this vector is a faithful app-oriented adaptation, not a replacement for the master files.
+The assets are optimized WebP copies for Android rendering. Their geometry and lettering are not redrawn or reinterpreted.

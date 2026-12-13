@@ -19,8 +19,7 @@ private val SoftLine = Color(0xFF54756F)
 private val QuietNode = Color(0xFFA6B6B0)
 
 /**
- * EIDOS identity mark: a compact branching structure whose points converge
- * into a quiet central node. Kept vector-native so it scales cleanly.
+ * Official EIDOS geometric mark supplied in the finalized brand artwork.
  */
 @Composable
 fun EidosMark(modifier: Modifier = Modifier) {
