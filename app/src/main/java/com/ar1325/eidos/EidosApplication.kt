@@ -99,6 +99,7 @@ class EidosApplication : Application() {
                 override fun onCreate(db: SupportSQLiteDatabase) {
                     EidosDatabase.createMemorySearchIndex(db)
                     EidosDatabase.createSourceChunkSearchIndex(db)
+                    EidosDatabase.createEmbeddingInvalidationTriggers(db)
                     val now = System.currentTimeMillis()
                     db.execSQL(
                         "INSERT INTO workspaces (id, name, createdAt, updatedAt) " +

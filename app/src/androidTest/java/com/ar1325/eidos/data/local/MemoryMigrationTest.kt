@@ -279,7 +279,51 @@ class MemoryMigrationTest {
                     decision = ProposalStatuses.ACCEPTED
                 )
             )
-            database.memoryDao().delete(first!!)
+            val memoryBeforeEdit = database.memoryDao().findById(7L)!!
+            database.memoryDao().update(memoryBeforeEdit.copy(content = "Cambió después del embedding"))
+            assertEquals(
+                null,
+                database.memoryEmbeddingDao().find(
+                    memoryId = 7L,
+                    modelId = "intfloat/multilingual-e5-small",
+                    modelRevision = "test-revision"
+                )
+            )
+            database.execSQL("UPDATE source_chunks SET content = ? WHERE id = ?", arrayOf("Fragmento editado", "migration-chunk-update"))
+            database.sourceChunkDao().insertAll(
+                listOf(
+                    SourceChunkEntity(
+                        id = "migration-chunk-update",
+                        sourceId = source.id,
+                        chunkIndex = 1,
+                        content = "Fragmento original",
+                        charStart = 16,
+                        charEnd = 34,
+                        createdAt = 360L
+                    )
+                )
+            )
+            database.sourceChunkEmbeddingDao().upsert(
+                SourceChunkEmbeddingEntity(
+                    chunkId = "migration-chunk-update",
+                    modelId = "intfloat/multilingual-e5-small",
+                    modelRevision = "test-revision",
+                    dimension = 384,
+                    vectorData = ByteArray(384 * 4),
+                    contentHash = "fragment-hash",
+                    embeddedAt = 370L
+                )
+            )
+            database.execSQL("UPDATE source_chunks SET content = ? WHERE id = ?", arrayOf("Fragmento actualizado", "migration-chunk-update"))
+            assertEquals(
+                null,
+                database.sourceChunkEmbeddingDao().find(
+                    chunkId = "migration-chunk-update",
+                    modelId = "intfloat/multilingual-e5-small",
+                    modelRevision = "test-revision"
+                )
+            )
+            database.memoryDao().delete(memoryBeforeEdit)
             assertEquals(
                 null,
                 database.memoryEmbeddingDao().find(

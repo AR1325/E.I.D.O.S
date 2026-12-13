@@ -259,7 +259,25 @@ abstract class EidosDatabase : RoomDatabase() {
                     "CREATE INDEX index_source_chunk_embeddings_modelId_modelRevision " +
                         "ON source_chunk_embeddings(modelId, modelRevision)"
                 )
+                createEmbeddingInvalidationTriggers(database)
             }
+        }
+
+
+        /** Derived vectors are invalidated at the database boundary whenever their source changes. */
+        fun createEmbeddingInvalidationTriggers(database: SupportSQLiteDatabase) {
+            database.execSQL(
+                "CREATE TRIGGER IF NOT EXISTS memory_embeddings_invalidate_update " +
+                    "AFTER UPDATE OF title, content, sensitive ON memories " +
+                    "WHEN old.title != new.title OR old.content != new.content OR new.sensitive = 1 " +
+                    "BEGIN DELETE FROM memory_embeddings WHERE memoryId = new.id; END"
+            )
+            database.execSQL(
+                "CREATE TRIGGER IF NOT EXISTS source_chunk_embeddings_invalidate_update " +
+                    "AFTER UPDATE OF content ON source_chunks " +
+                    "WHEN old.content != new.content " +
+                    "BEGIN DELETE FROM source_chunk_embeddings WHERE chunkId = new.id; END"
+            )
         }
 
         private fun createLegacyMemorySearchIndexV5(database: SupportSQLiteDatabase) {
