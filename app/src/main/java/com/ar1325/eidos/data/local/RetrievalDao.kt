@@ -44,7 +44,9 @@ interface RetrievalDao {
     @Query(
         "SELECT DISTINCT memories.* FROM memories " +
             "INNER JOIN memory_evidence ON memory_evidence.memoryId = memories.id " +
-            "WHERE memory_evidence.sourceId IN (:sourceIds) AND memories.deletedAt IS NULL AND memories.sensitive = 0"
+            "INNER JOIN sources ON sources.id = memory_evidence.sourceId " +
+            "WHERE memory_evidence.sourceId IN (:sourceIds) AND sources.sensitive = 0 " +
+            "AND memories.deletedAt IS NULL AND memories.sensitive = 0"
     )
     suspend fun findMemoriesForSources(sourceIds: List<String>): List<MemoryEntity>
 }

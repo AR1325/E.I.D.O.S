@@ -67,8 +67,13 @@ class EidosApplication : Application() {
     }
 
     suspend fun invalidateSemanticProvider() = semanticProviderMutex.withLock {
-        semanticProvider?.unload()
-        semanticProvider = null
+        try {
+            semanticProvider?.unload()
+        } finally {
+            // Never retain a provider reference after an unload failure; a later request
+            // must re-verify assets and create a fresh native session.
+            semanticProvider = null
+        }
     }
 
     suspend fun createSemanticIndexingService(): EmbeddingIndexingService {

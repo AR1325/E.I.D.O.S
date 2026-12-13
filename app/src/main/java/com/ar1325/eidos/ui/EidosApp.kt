@@ -1110,6 +1110,13 @@ private fun MemoryCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.secondary
                 )
+                if (memory.sensitive) {
+                    Text(
+                        "SENSIBLE · EXCLUIDO DE BÚSQUEDA",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                }
             }
         }
     }
