@@ -13,14 +13,11 @@ data class CurrentMemoryEmbedding(val memory: MemoryEntity, val vector: FloatArr
 data class CurrentSourceChunkEmbedding(val chunk: SourceChunkEntity, val vector: FloatArray)
 
 interface SemanticEmbeddingCandidates {
-    override suspend fun currentMemoryEmbeddings(modelId: String, modelRevision: String): List<CurrentMemoryEmbedding>
-    override suspend fun currentSourceChunkEmbeddings(modelId: String, modelRevision: String): List<CurrentSourceChunkEmbedding>
+    suspend fun currentMemoryEmbeddings(modelId: String, modelRevision: String): List<CurrentMemoryEmbedding>
+    suspend fun currentSourceChunkEmbeddings(modelId: String, modelRevision: String): List<CurrentSourceChunkEmbedding>
 }
 
-/**
- * Stores model-produced vectors and only returns entries whose source text still matches
- * the stored content hash. Sensitive memories are deliberately excluded.
- */
+/** Stores only vectors that still match their canonical source text. */
 class EmbeddingStore(
     private val memoryDao: MemoryDao,
     private val sourceChunkDao: SourceChunkDao,
@@ -86,7 +83,10 @@ class EmbeddingStore(
         )
     }
 
-    suspend fun currentMemoryEmbeddings(modelId: String, modelRevision: String): List<CurrentMemoryEmbedding> {
+    override suspend fun currentMemoryEmbeddings(
+        modelId: String,
+        modelRevision: String
+    ): List<CurrentMemoryEmbedding> {
         validateModelIdentity(modelId, modelRevision)
         val storedEmbeddings = memoryEmbeddingDao.findAllForModel(modelId, modelRevision)
         if (storedEmbeddings.isEmpty()) return emptyList()
@@ -104,7 +104,10 @@ class EmbeddingStore(
         }
     }
 
-    suspend fun currentSourceChunkEmbeddings(modelId: String, modelRevision: String): List<CurrentSourceChunkEmbedding> {
+    override suspend fun currentSourceChunkEmbeddings(
+        modelId: String,
+        modelRevision: String
+    ): List<CurrentSourceChunkEmbedding> {
         validateModelIdentity(modelId, modelRevision)
         val storedEmbeddings = sourceChunkEmbeddingDao.findAllForModel(modelId, modelRevision)
         if (storedEmbeddings.isEmpty()) return emptyList()
@@ -121,7 +124,7 @@ class EmbeddingStore(
         }
     }
 
-    private companion object {
+    private fun validateModelIdentity(modelId: String, modelRevision: String) {
         require(modelId.isNotBlank()) { "El identificador del modelo está vacío." }
         require(modelRevision.isNotBlank()) { "La revisión del modelo está vacía." }
     }
@@ -137,6 +140,9 @@ class EmbeddingStore(
             ?.takeIf { vector -> vector.any { it != 0f } }
 
     private fun memoryText(memory: MemoryEntity): String = EmbeddingText.memory(memory)
-
     private fun chunkText(chunk: SourceChunkEntity): String = EmbeddingText.sourceChunk(chunk)
+
+    private companion object {
+        const val SQLITE_SAFE_BIND_LIMIT = 900
+    }
 }
