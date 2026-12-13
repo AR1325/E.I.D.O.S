@@ -35,7 +35,8 @@ class MemoryMigrationTest {
                 EidosDatabase.MIGRATION_2_3,
                 EidosDatabase.MIGRATION_3_4,
                 EidosDatabase.MIGRATION_4_5,
-                EidosDatabase.MIGRATION_5_6
+                EidosDatabase.MIGRATION_5_6,
+                EidosDatabase.MIGRATION_6_7
             )
             .allowMainThreadQueries()
             .build()
@@ -135,6 +136,20 @@ class MemoryMigrationTest {
             assertEquals(1, chunks.size)
             assertEquals("Texto de prueba", chunks.single().content)
             assertEquals(15, chunks.single().charEnd)
+
+            database.query(
+                "SELECT rowid FROM source_chunks_fts WHERE source_chunks_fts MATCH ?",
+                arrayOf("\\"prueba\\"*")
+            ).use { cursor ->
+                assertTrue("El índice debe encontrar fragmentos de documentos", cursor.moveToFirst())
+            }
+            database.execSQL("DELETE FROM source_chunks WHERE id = ?", arrayOf("migration-chunk"))
+            database.query(
+                "SELECT rowid FROM source_chunks_fts WHERE source_chunks_fts MATCH ?",
+                arrayOf("\\"prueba\\"*")
+            ).use { cursor ->
+                assertTrue("El índice debe retirar fragmentos eliminados", !cursor.moveToFirst())
+            }
 
             val proposal = LearningProposalEntity(
                 id = "proposal-migration",
