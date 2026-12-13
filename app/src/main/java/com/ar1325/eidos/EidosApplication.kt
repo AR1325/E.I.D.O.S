@@ -36,7 +36,8 @@ class EidosApplication : Application() {
                 EidosDatabase.MIGRATION_1_2,
                 EidosDatabase.MIGRATION_2_3,
                 EidosDatabase.MIGRATION_3_4,
-                EidosDatabase.MIGRATION_4_5
+                EidosDatabase.MIGRATION_4_5,
+                EidosDatabase.MIGRATION_5_6
             )
             .addCallback(object : RoomDatabase.Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) {
