@@ -175,6 +175,20 @@ class HybridRetrievalRepositoryTest {
     ) : SemanticEmbeddingCandidates {
         override suspend fun currentMemoryEmbeddings(modelId: String, modelRevision: String) = memories
         override suspend fun currentSourceChunkEmbeddings(modelId: String, modelRevision: String) = chunks
+        override suspend fun currentMemoryEmbeddingsPage(
+            modelId: String, modelRevision: String, afterMemoryId: Long, limit: Int
+        ): MemoryEmbeddingCandidatePage {
+            val remaining = memories.filter { it.memory.id > afterMemoryId }.sortedBy { it.memory.id }
+            val items = remaining.take(limit)
+            return MemoryEmbeddingCandidatePage(items, items.lastOrNull()?.memory?.id, remaining.size > limit)
+        }
+        override suspend fun currentSourceChunkEmbeddingsPage(
+            modelId: String, modelRevision: String, afterChunkId: String, limit: Int
+        ): SourceChunkEmbeddingCandidatePage {
+            val remaining = chunks.filter { it.chunk.id > afterChunkId }.sortedBy { it.chunk.id }
+            val items = remaining.take(limit)
+            return SourceChunkEmbeddingCandidatePage(items, items.lastOrNull()?.chunk?.id, remaining.size > limit)
+        }
     }
 
     private class FakeRetrievalDao(
