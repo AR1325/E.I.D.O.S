@@ -1,4 +1,4 @@
-# EIDOS · Navigation, graph and full-text search
+# EIDOS · Navigation, graph and retrieval
 
 ## Navigation
 The Android workspace exposes five destinations:
@@ -6,9 +6,9 @@ The Android workspace exposes five destinations:
 - **Explorar:** the cognitive graph and its memory index.
 - **Fuentes:** imported local documents and their source details.
 - **Aprendizaje:** pending proposals with explicit user review.
-- **Conversar:** reserved for grounded retrieval and the local model. Until those engines exist, the screen states that it is not active rather than simulating an answer.
+- **Conversar:** local retrieval across memories, imported document chunks, evidence links and one-hop graph context. It does not generate answers until the local synthesis engine is implemented.
 
-The navigation shell is local and does not require network access.
+The navigation shell and retrieval pipeline are local. No network permission or hosted AI service is required.
 
 ## Cognitive graph
 The graph is generated from Room records:
@@ -17,23 +17,35 @@ The graph is generated from Room records:
 - Rejected relationships are excluded.
 - Confirmed relationships use a solid line; proposed relationships use a dashed line.
 - Selecting a memory opens its real detail record.
+- The canvas supports pinch zoom, drag-to-pan, tap selection and a contextual preview.
+- A selected node can open the existing connection manager to create a confirmed relationship or review a proposed one.
 - A memory with no edges remains visible as an isolated node.
 
-The current spatial layout is a deterministic radial arrangement for compact screens. It is a readable first graph view, not yet a force-directed or zoomable canvas. Node positions are presentation-only; the underlying IDs and relationship types remain authoritative.
+The current spatial layout is a deterministic radial arrangement for compact screens. Node positions are presentation-only; the underlying IDs and relationship types remain authoritative.
 
-## Full-text search
-Database schema version 5 introduces an external-content FTS index:
+## Full-text indexing
+Database schema version 7 maintains two local full-text indexes:
+- `memories_fts` indexes memory titles and content.
+- `source_chunks_fts` indexes extracted text fragments from imported documents.
 - Primary engine: SQLite FTS5 with unicode61 and diacritic removal.
-- Compatibility path: FTS4 with the same table name when the device SQLite build does not expose FTS5.
-- Insert, update and delete triggers keep the index synchronized with memories.
-- Migration 4→5 builds the index from existing records.
-- New installations create the index after Room creates the base schema.
-- Queries tokenize user input, quote each token and combine terms with AND; results remain filtered to non-deleted memories and sorted by update time.
-- Room observes the memories entity for reactive updates.
+- Compatibility path: self-contained FTS4 indexes when the device SQLite build does not expose FTS5.
+- Insert, update and delete triggers keep each index synchronized.
+- Migration 4→5 creates the original memory index; migration 5→6 repairs the Android-compatible memory index; migration 6→7 creates and backfills the document-fragment index.
+- New installations create both indexes after Room creates the base schema.
+- Search tokenizes user input, quotes each token and combines terms with AND. Results are limited and local.
 
-This remains local SQLite search. It is not semantic or vector search, and it does not index imported source chunks yet. Semantic retrieval can be layered on later without replacing the source-of-truth database.
+## Retrieval pipeline
+`RetrievalRepository` performs a bounded, explainable retrieval pass:
+1. Search persisted memories using `memories_fts`.
+2. Search imported document fragments using `source_chunks_fts`, preserving source ID, fragment index and exact character offsets.
+3. Follow existing `memory_evidence` links from matching sources to memories already grounded in those documents.
+4. Expand one hop through non-rejected typed graph relationships.
+5. Return each result with its original record, provenance and relationship metadata.
+
+The conversation screen displays these result classes separately: direct memory matches, source fragments, memories linked by evidence and graph neighbors. It does not pretend that lexical matches are semantic understanding or present generated answers. Embedding search, vector ranking, temporal fusion and local-model synthesis remain later layers.
 
 ## Validation requirements
-- Instrumented migration test verifies that legacy memory content is indexed and that update triggers remove stale terms and add new terms.
-- CI must pass both unit tests and Android migration/install smoke tests before this work is considered validated.
-- Runtime behaviour must still be checked on the Galaxy A55, especially FTS5 availability and graph rendering performance.
+- Instrumented migration test exercises the 1→7 migration chain, checks memory search after repair, verifies document fragment indexing, and confirms deleted records leave no search result.
+- Unit tests verify that memory, source, evidence and graph results are assembled without losing their references.
+- CI must pass unit tests and Android migration/install smoke tests before this work is considered validated.
+- Runtime behaviour still needs to be checked on the Galaxy A55, especially search latency and graph rendering performance.
