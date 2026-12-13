@@ -1,11 +1,15 @@
 # Modelo de datos
 
-Contrato conceptual y evolución del esquema físico Room. El esquema se amplía mediante migraciones pequeñas y verificables.
+Contrato conceptual y evolución del esquema físico Room. Las migraciones deben ser pequeñas, explícitas y verificables.
 
 ## Principios
-UUIDs, fechas UTC, claves foráneas, transacciones, procedencia preservada, contenido original separado de índices derivados y eliminación real cuando se solicite. Evitar duplicar innecesariamente texto sensible.
+
+UUIDs estables, fechas UTC, claves foráneas, transacciones, procedencia preservada, contenido original separado de índices derivados y eliminación real cuando se solicite.
+
+La clasificación sensible es una política de exclusión de procesamiento, no un sustituto del cifrado en reposo.
 
 ## Grupos de entidades
+
 **Organización:** workspace, profile, domain, project.
 
 **Fuente y memoria:** source, source_chunk, memory, memory_revision.
@@ -18,34 +22,53 @@ UUIDs, fechas UTC, claves foráneas, transacciones, procedencia preservada, cont
 
 **Inferencia e integridad:** embedding, model_registry, inference_log, approval, audit_log, data_export, app_settings.
 
-## Contrato esencial de Memory
-id, workspace_id, memory_type, title, content_ref o contenido textual, normalized_content, source_id, epistemic_status, interpretation_confidence, created_at, recorded_at, valid_from, valid_to, current_revision_id y estado de eliminación cuando aplique.
+## Memorias
 
-interpretation_confidence expresa confianza en la extracción o interpretación, nunca probabilidad de verdad.
+Cada recuerdo conserva identificador estable, workspace, tipo, título, contenido normalizado, procedencia, estado epistémico, confianza de interpretación, tiempos de registro y validez, revisión actual, estado de eliminación y clasificación sensible.
+
+La clasificación sensible excluye el recuerdo de:
+- índices FTS;
+- indexación y recuperación semántica;
+- resultados de recuperación híbrida;
+- expansión de recuerdos vinculados y vecinos del grafo.
+
+La lista general de recuerdos sigue mostrando los registros al propietario para que pueda revisar y cambiar su clasificación.
 
 ## Fuentes y fragmentos
-La tabla sources conserva identidad, nombre visible, MIME, tamaño, URI de procedencia, SHA-256, ruta relativa privada y estado de ingesta. El original se copia al almacenamiento privado de la aplicación; no se guarda como BLOB de SQLite.
 
-source_chunks conserva fragmentos extraídos con orden, contenido, offsets de caracteres dentro del texto extraído y fecha de creación. Cada fragmento pertenece a una fuente mediante clave foránea con borrado en cascada. El solapamiento entre fragmentos mejora el contexto local sin perder offsets rastreables.
+La tabla `sources` conserva nombre visible, MIME, tamaño, URI de procedencia, SHA-256, ruta relativa privada, estado de ingesta y clasificación sensible. Los originales se copian al almacenamiento privado; no se guardan como BLOBs de SQLite.
 
-Cada fragmento puede vincularse a un recuerdo mediante memory_evidence. El registro conserva sourceId, tipo de evidencia, excerpt y locator con el rango de caracteres, de forma que una respuesta futura pueda mostrar el pasaje y su documento original.
+Los fragmentos se guardan con orden, contenido y offsets de caracteres dentro del texto extraído. Los registros de embeddings se invalidan al cambiar el contenido o al clasificar una fuente como sensible.
 
-En la ingesta inicial solo se aceptan documentos de texto UTF-8 hasta 4 MiB. Los originales binarios (PDF/DOCX/imagen) requieren extractores específicos y no deben decodificarse como texto plano.
+Las fuentes sensibles no se incorporan a FTS ni a la recuperación semántica. Si una fuente ya indexada se marca como sensible, se eliminan sus vectores y entradas FTS; también se limpian los excerpts de evidencia derivados de esa fuente.
 
-## Temporalidad bitemporal
-Distinguir tiempo válido y tiempo de registro. Así puede consultarse qué se consideraba vigente en una fecha y cuándo EIDOS conoció una corrección.
+## Eliminación de fuentes
 
-## Revisiones
-Guardar autor, motivo, fecha, contenido versionado y evidencia. Al editar, la revisión anterior cierra su intervalo con el inicio de validez de la nueva. Un guardado sin cambios no crea una revisión artificial.
+La eliminación ejecuta dentro de una transacción:
+1. Purgar evidencias que contienen excerpts de la fuente.
+2. Eliminar el registro de la fuente.
+3. Dejar que las claves foráneas eliminen fragmentos y embeddings asociados, y que los triggers retiren las entradas FTS.
 
-## Integridad
-Cada migración necesita versión, pruebas, preservación de datos, manejo de interrupción y posibilidad de reconstruir índices derivados.
+Después de confirmar la transacción se elimina el original privado. Si la eliminación física falla, el archivo queda sin registro y la reconciliación de archivos huérfanos puede retirarlo más adelante.
+
+Las relaciones de recuerdos y las memorias independientes no se eliminan por borrar una fuente.
+
+## Revisiones y temporalidad
+
+Distinguir tiempo válido y tiempo de registro. Las ediciones crean revisiones; la versión anterior cierra su intervalo de validez. Un guardado sin cambios no crea una revisión artificial.
 
 ## Esquema físico
-- Room v2: workspaces, sources, memories, memory_revisions, memory_relationships, memory_evidence y app_settings.
-- Room v3: añade sources.privatePath, sources.ingestionStatus y source_chunks.
 
-La migración 1→2 preserva recuerdos antiguos, genera UUIDs y crea una revisión inicial. La migración 2→3 conserva fuentes existentes y las marca como pendientes de ingesta, dado que las fuentes anteriores no tenían una copia privada ni texto extraído.
+- Room v2: workspace, sources, memories, revisions, relationships, evidence y settings.
+- Room v3: rutas privadas, estado de ingesta y source_chunks.
+- Room v4: learning_proposals.
+- Room v5–v7: búsqueda FTS de recuerdos y fragmentos, con compatibilidad FTS4.
+- Room v8: embeddings versionados para recuerdos y fragmentos e invalidación por triggers.
+- Room v9: índices compuestos para lecturas paginadas de embeddings.
+- Room v10: clasificación sensible de fuentes, reconstrucción de FTS sin contenido sensible e invalidación de embeddings de fuentes sensibles.
+
+La cadena de migración v1→v10 preserva los recuerdos preexistentes y añade los nuevos campos con valores predeterminados compatibles.
 
 ## Pendiente
-Conceptos, afirmaciones independientes, propuestas de aprendizaje y feedback, FTS5, exportación/restauración, borrado verificable de todos los derivados, cifrado sensible y embeddings locales.
+
+Conceptos y afirmaciones independientes, exportación/restauración, cifrado sensible en reposo, borrado verificable de copias exportadas y validación de integridad ante corrupción o interrupción.
