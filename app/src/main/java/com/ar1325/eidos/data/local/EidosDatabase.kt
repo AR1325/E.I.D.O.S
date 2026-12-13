@@ -19,7 +19,7 @@ import java.util.UUID
         SourceChunkEntity::class,
         LearningProposalEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class EidosDatabase : RoomDatabase() {
@@ -210,6 +210,47 @@ abstract class EidosDatabase : RoomDatabase() {
                         "ON learning_proposals(targetMemoryId)"
                 )
             }
+        }
+
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                createMemorySearchIndex(database)
+            }
+        }
+
+        fun createMemorySearchIndex(database: SupportSQLiteDatabase) {
+            val fts5Created = runCatching {
+                database.execSQL(
+                    "CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts USING fts5(" +
+                        "title, content, content='memories', content_rowid='id', " +
+                        "tokenize='unicode61 remove_diacritics 2')"
+                )
+            }.isSuccess
+
+            if (!fts5Created) {
+                database.execSQL(
+                    "CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts USING fts4(" +
+                        "title, content, content='memories', tokenize=unicode61)"
+                )
+            }
+
+            database.execSQL(
+                "CREATE TRIGGER IF NOT EXISTS memories_fts_insert AFTER INSERT ON memories BEGIN " +
+                    "INSERT INTO memories_fts(rowid, title, content) VALUES (new.id, new.title, new.content); END"
+            )
+            database.execSQL(
+                "CREATE TRIGGER IF NOT EXISTS memories_fts_delete AFTER DELETE ON memories BEGIN " +
+                    "INSERT INTO memories_fts(memories_fts, rowid, title, content) " +
+                    "VALUES ('delete', old.id, old.title, old.content); END"
+            )
+            database.execSQL(
+                "CREATE TRIGGER IF NOT EXISTS memories_fts_update AFTER UPDATE OF title, content ON memories BEGIN " +
+                    "INSERT INTO memories_fts(memories_fts, rowid, title, content) " +
+                    "VALUES ('delete', old.id, old.title, old.content); " +
+                    "INSERT INTO memories_fts(rowid, title, content) VALUES (new.id, new.title, new.content); END"
+            )
+            database.execSQL("INSERT INTO memories_fts(memories_fts) VALUES ('rebuild')")
         }
 
     }
