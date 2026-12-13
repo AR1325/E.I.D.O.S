@@ -258,6 +258,18 @@ class MemoryMigrationTest {
                     embeddedAt = 341L
                 )
             )
+            assertTrue(
+                "Los vectores de fuentes sensibles no deben aparecer en páginas semánticas",
+                database.sourceChunkEmbeddingDao().findPageForModel(
+                    "intfloat/multilingual-e5-small", "sensitive-source-test", "", 10
+                ).isEmpty()
+            )
+            assertTrue(
+                "La consulta de indexación incremental no debe leer vectores sensibles",
+                database.sourceChunkEmbeddingDao().findForChunks(
+                    "intfloat/multilingual-e5-small", "sensitive-source-test", listOf("sensitive-chunk")
+                ).isEmpty()
+            )
             database.query(
                 "SELECT rowid FROM source_chunks_fts WHERE source_chunks_fts MATCH ?",
                 arrayOf("\"confidencial\"*")
@@ -265,6 +277,13 @@ class MemoryMigrationTest {
                 assertTrue("Los fragmentos sensibles no deben incluirse en FTS", !cursor.moveToFirst())
             }
             database.sourceDao().update(protectedSource.copy(sensitive = false))
+            assertEquals(
+                "Una fuente no sensible y lista vuelve a estar disponible para recuperación semántica",
+                listOf("sensitive-chunk"),
+                database.sourceChunkEmbeddingDao().findPageForModel(
+                    "intfloat/multilingual-e5-small", "sensitive-source-test", "", 10
+                ).map { it.chunkId }
+            )
             database.query(
                 "SELECT rowid FROM source_chunks_fts WHERE source_chunks_fts MATCH ?",
                 arrayOf("\"confidencial\"*")
@@ -285,6 +304,12 @@ class MemoryMigrationTest {
                 )
             )
             database.sourceDao().update(protectedSource.copy(sensitive = false).copy(sensitive = true))
+            assertTrue(
+                "Al volver a marcar la fuente como sensible, sus vectores deben desaparecer",
+                database.sourceChunkEmbeddingDao().findPageForModel(
+                    "intfloat/multilingual-e5-small", "sensitive-source-test", "", 10
+                ).isEmpty()
+            )
             database.query(
                 "SELECT rowid FROM source_chunks_fts WHERE source_chunks_fts MATCH ?",
                 arrayOf("\"confidencial\"*")
