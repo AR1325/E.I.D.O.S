@@ -34,7 +34,8 @@ class MemoryMigrationTest {
                 EidosDatabase.MIGRATION_1_2,
                 EidosDatabase.MIGRATION_2_3,
                 EidosDatabase.MIGRATION_3_4,
-                EidosDatabase.MIGRATION_4_5
+                EidosDatabase.MIGRATION_4_5,
+                EidosDatabase.MIGRATION_5_6
             )
             .allowMainThreadQueries()
             .build()
@@ -72,6 +73,16 @@ class MemoryMigrationTest {
                 assertTrue("El índice debe incluir las ediciones", cursor.moveToFirst())
                 assertEquals(7L, cursor.getLong(0))
             }
+            val secondToDelete = database.memoryDao().findById(8L)
+            assertNotNull(secondToDelete)
+            database.memoryDao().delete(secondToDelete!!)
+            database.query(
+                "SELECT rowid FROM memories_fts WHERE memories_fts MATCH ?",
+                arrayOf("\\"segundo\\"*")
+            ).use { cursor ->
+                assertTrue("El índice debe retirar recuerdos eliminados", !cursor.moveToFirst())
+            }
+
             assertEquals(100L, first?.createdAt)
             assertEquals(200L, first?.updatedAt)
             assertEquals(200L, first?.recordedAt)
