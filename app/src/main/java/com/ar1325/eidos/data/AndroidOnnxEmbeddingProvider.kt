@@ -4,6 +4,7 @@ import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -64,7 +65,7 @@ class AndroidOnnxEmbeddingProvider(
         }
     }
 
-    override suspend fun unload() = withContext(Dispatchers.IO) {
+    override suspend fun unload() = withContext(NonCancellable + Dispatchers.IO) {
         mutex.withLock {
             val current = runtimeState
             runtimeState = null
