@@ -35,10 +35,12 @@ class EidosApplication : Application() {
             .addMigrations(
                 EidosDatabase.MIGRATION_1_2,
                 EidosDatabase.MIGRATION_2_3,
-                EidosDatabase.MIGRATION_3_4
+                EidosDatabase.MIGRATION_3_4,
+                EidosDatabase.MIGRATION_4_5
             )
             .addCallback(object : RoomDatabase.Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) {
+                    EidosDatabase.createMemorySearchIndex(db)
                     val now = System.currentTimeMillis()
                     db.execSQL(
                         "INSERT INTO workspaces (id, name, createdAt, updatedAt) " +
