@@ -96,10 +96,16 @@ class HybridRetrievalRepository(
             candidates = vectorCandidates,
             limit = minOf(MAX_SEMANTIC_CANDIDATES, limit * SEMANTIC_OVERSAMPLE)
         )
-        val lexicalRanked = buildList {
-            lexical.memoryMatches.forEach { add(HybridRetrievalCandidate.MemoryHit(it)) }
-            lexical.sourceMatches.forEach { add(HybridRetrievalCandidate.SourceHit(it)) }
-        }
+        val lexicalMemoryCandidates: List<HybridRetrievalCandidate> =
+            lexical.memoryMatches.map { HybridRetrievalCandidate.MemoryHit(it) }
+        val lexicalSourceCandidates: List<HybridRetrievalCandidate> =
+            lexical.sourceMatches.map { HybridRetrievalCandidate.SourceHit(it) }
+        val lexicalFusion = ReciprocalRankFusion.fuse(
+            lexical = lexicalMemoryCandidates,
+            semantic = lexicalSourceCandidates,
+            limit = MAX_LEXICAL_CANDIDATES
+        )
+        val lexicalRanked: List<HybridRetrievalCandidate> = lexicalFusion.map { it.item }
         val fused = ReciprocalRankFusion.fuse(
             lexical = lexicalRanked,
             semantic = semanticRanked.map { it.item },
@@ -158,6 +164,7 @@ class HybridRetrievalRepository(
 
     private companion object {
         const val SQLITE_SAFE_BIND_LIMIT = 900
+        const val MAX_LEXICAL_CANDIDATES = 80
         const val SEMANTIC_OVERSAMPLE = 4
         const val MAX_SEMANTIC_CANDIDATES = 100
         const val MAX_LIMIT = 50
