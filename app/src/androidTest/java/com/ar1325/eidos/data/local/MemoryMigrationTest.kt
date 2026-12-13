@@ -78,7 +78,7 @@ class MemoryMigrationTest {
             database.memoryDao().delete(secondToDelete!!)
             database.query(
                 "SELECT rowid FROM memories_fts WHERE memories_fts MATCH ?",
-                arrayOf("\\"segundo\\"*")
+                arrayOf("\"segundo\"*")
             ).use { cursor ->
                 assertTrue("El índice debe retirar recuerdos eliminados", !cursor.moveToFirst())
             }
