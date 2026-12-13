@@ -20,6 +20,7 @@ Desde una terminal:
 ```bash
 ./gradlew :app:testDebugUnitTest
 ./gradlew :app:lintDebug
+./gradlew :app:detekt
 ./gradlew :app:assembleDebug
 ```
 
@@ -65,6 +66,6 @@ La versión actual es Room v10. La cadena implementada es v1→v2→v3→v4→v5
 
 ## Verificación
 
-La CI ejecuta pruebas unitarias, Android Lint, compilación del APK debug y pruebas instrumentadas de migración, instalación y lanzamiento en emulador. También verifica la exportación generada del esquema Room v10 y publica diagnósticos, esquema y APK como artefactos.
+La CI ejecuta pruebas unitarias, Android Lint, Detekt (análisis estático Kotlin con informe SARIF; los hallazgos iniciales se publican como artefacto y no bloquean aún el build), compilación del APK debug y pruebas instrumentadas de migración, instalación y lanzamiento en emulador. También verifica la exportación generada del esquema Room v10 y publica diagnósticos, esquema y APK como artefactos.
 
 La CI no sustituye los benchmarks ni las pruebas funcionales en el Galaxy A55 físico.

@@ -37,7 +37,7 @@ jobs:
         run: |
           sdkmanager "platforms;android-37.2" "build-tools;37.0.0"
       - name: Run unit tests and assemble debug APK
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:detekt :app:assembleDebug
       - name: Verify exported Room schema
         run: |
           schema="app/schemas/com.ar1325.eidos.data.local.EidosDatabase/10.json"
@@ -76,6 +76,7 @@ jobs:
         with:
           name: eidos-test-diagnostics
           path: |
+            app/build/reports/detekt/**
             app/build/reports/androidTests/connected/debug/**
             app/build/outputs/androidTest-results/connected/debug/**
             app/build/test-results/testDebugUnitTest/**
