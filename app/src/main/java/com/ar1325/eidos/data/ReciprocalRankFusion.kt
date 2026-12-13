@@ -32,14 +32,18 @@ object ReciprocalRankFusion {
         val fused = LinkedHashMap<T, Accumulator<T>>()
         var sequence = 0
 
-        lexical.distinct().forEachIndexed { index, item ->
+        val lexicalSeen = HashSet<T>()
+        lexical.forEachIndexed { index, item ->
+            if (!lexicalSeen.add(item)) return@forEachIndexed
             val entry = fused.getOrPut(item) { Accumulator(item, sequence++) }
             val rank = index + 1
             entry.lexicalRank = rank
             entry.score += 1.0 / (rankConstant + rank)
         }
 
-        semantic.distinct().forEachIndexed { index, item ->
+        val semanticSeen = HashSet<T>()
+        semantic.forEachIndexed { index, item ->
+            if (!semanticSeen.add(item)) return@forEachIndexed
             val entry = fused.getOrPut(item) { Accumulator(item, sequence++) }
             val rank = index + 1
             entry.semanticRank = rank

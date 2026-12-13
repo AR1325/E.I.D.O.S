@@ -18,7 +18,9 @@ object SemanticVectorSearch {
         }
         EmbeddingVectorCodec.encode(queryVector)
 
+        val seen = HashSet<T>()
         return candidates.mapIndexedNotNull { index, candidate ->
+            if (!seen.add(candidate.first)) return@mapIndexedNotNull null
             val vector = candidate.second
             if (vector.size != queryVector.size || vector.isEmpty() || vector.none { it != 0f }) {
                 null
