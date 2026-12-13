@@ -120,7 +120,7 @@ interface SourceChunkEmbeddingDao {
             "WHERE source_chunk_embeddings.modelId = :modelId " +
             "AND source_chunk_embeddings.modelRevision = :modelRevision " +
             "AND sources.ingestionStatus = 'ready' AND sources.sensitive = 0 " +
-            "AND source_chunk_embeddings.chunkId > :afterChunkId "
+            "AND source_chunk_embeddings.chunkId > :afterChunkId " +
             "ORDER BY source_chunk_embeddings.chunkId LIMIT :limit"
     )
     suspend fun findPageForModel(
