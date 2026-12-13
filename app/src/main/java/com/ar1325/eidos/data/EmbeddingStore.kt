@@ -46,30 +46,14 @@ interface SemanticEmbeddingCandidates {
         modelRevision: String,
         afterMemoryId: Long,
         limit: Int
-    ): MemoryEmbeddingCandidatePage {
-        val all = currentMemoryEmbeddings(modelId, modelRevision)
-            .asSequence()
-            .filter { it.memory.id > afterMemoryId }
-            .sortedBy { it.memory.id }
-            .toList()
-        val items = all.take(limit)
-        return MemoryEmbeddingCandidatePage(items, items.lastOrNull()?.memory?.id, all.size > limit)
-    }
+    ): MemoryEmbeddingCandidatePage
 
     suspend fun currentSourceChunkEmbeddingsPage(
         modelId: String,
         modelRevision: String,
         afterChunkId: String,
         limit: Int
-    ): SourceChunkEmbeddingCandidatePage {
-        val all = currentSourceChunkEmbeddings(modelId, modelRevision)
-            .asSequence()
-            .filter { it.chunk.id > afterChunkId }
-            .sortedBy { it.chunk.id }
-            .toList()
-        val items = all.take(limit)
-        return SourceChunkEmbeddingCandidatePage(items, items.lastOrNull()?.chunk?.id, all.size > limit)
-    }
+    ): SourceChunkEmbeddingCandidatePage
 }
 
 /** Stores only vectors that still match their canonical source text. */
