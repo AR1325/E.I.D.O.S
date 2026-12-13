@@ -2,9 +2,9 @@ name: Android CI
 
 on:
   pull_request:
-    branches: [main, feature/android-foundation, feature/eidos-visual-identity, feature/interactive-cognitive-graph, feature/capture-experience-polish, feature/batch-capture-inbox]
+    branches: [main, feature/android-foundation, feature/eidos-visual-identity, feature/interactive-cognitive-graph, feature/capture-experience-polish, feature/batch-capture-inbox, feature/semantic-embedding-storage]
   push:
-    branches: [main, feature/eidos-visual-identity, feature/interactive-cognitive-graph, feature/capture-experience-polish, feature/batch-capture-inbox, feature/semantic-embedding-storage]
+    branches: [main, feature/eidos-visual-identity, feature/interactive-cognitive-graph, feature/capture-experience-polish, feature/batch-capture-inbox, feature/semantic-embedding-storage, feature/finalized-brand-identity]
   workflow_dispatch:
 
 permissions:
