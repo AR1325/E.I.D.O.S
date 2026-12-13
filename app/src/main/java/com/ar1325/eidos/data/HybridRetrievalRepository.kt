@@ -1,0 +1,162 @@
+package com.ar1325.eidos.data
+
+import com.ar1325.eidos.data.local.MemoryEntity
+import com.ar1325.eidos.data.local.MemoryRelationshipEntity
+import com.ar1325.eidos.data.local.RetrievalDao
+import com.ar1325.eidos.data.local.SourceChunkSearchRow
+
+sealed interface HybridRetrievalCandidate {
+    val stableKey: String
+
+    data class MemoryHit(val memory: MemoryEntity) : HybridRetrievalCandidate {
+        override val stableKey: String = "memory:${memory.id}"
+    }
+
+    data class SourceHit(val source: RetrievedSourceChunk) : HybridRetrievalCandidate {
+        override val stableKey: String = "source:${source.chunk.id}"
+    }
+}
+
+data class HybridRankedHit(
+    val candidate: HybridRetrievalCandidate,
+    val fusedScore: Double,
+    val lexicalRank: Int?,
+    val semanticRank: Int?,
+    val cosineSimilarity: Float?
+)
+
+data class HybridRetrievalResult(
+    val query: String,
+    val hits: List<HybridRankedHit>,
+    val sourceLinkedMemories: List<MemoryEntity>,
+    val relationships: List<MemoryRelationshipEntity>,
+    val relatedMemories: List<MemoryEntity>
+) {
+    val isEmpty: Boolean
+        get() = hits.isEmpty() && sourceLinkedMemories.isEmpty() && relatedMemories.isEmpty()
+}
+
+/**
+ * Optional hybrid path. It keeps the proven lexical repository as its first candidate source,
+ * adds locally stored cosine candidates, fuses ranks rather than incomparable raw scores,
+ * then performs the same one-hop evidence and graph expansion as the lexical path.
+ */
+class HybridRetrievalRepository(
+    private val lexicalSearch: suspend (String) -> RetrievalResult,
+    private val embedQuery: suspend (String) -> FloatArray,
+    private val modelId: String,
+    private val modelRevision: String,
+    private val semanticCandidates: SemanticEmbeddingCandidates,
+    private val dao: RetrievalDao
+) {
+    suspend fun search(query: String, limit: Int = 12): HybridRetrievalResult {
+        val cleanQuery = query.trim()
+        require(limit in 1..MAX_LIMIT) { "El límite de resultados debe estar entre 1 y $MAX_LIMIT." }
+        require(modelId.isNotBlank() && modelRevision.isNotBlank()) {
+            "La identidad de la versión semántica está incompleta."
+        }
+        if (cleanQuery.isBlank()) return empty(cleanQuery)
+
+        val lexical = lexicalSearch(cleanQuery)
+        val queryVector = embedQuery(cleanQuery)
+        if (queryVector.isEmpty() || queryVector.none { it != 0f }) {
+            throw IllegalArgumentException("El vector de consulta está vacío o es nulo.")
+        }
+
+        val memoryEmbeddings = semanticCandidates.currentMemoryEmbeddings(modelId, modelRevision)
+        val chunkEmbeddings = semanticCandidates.currentSourceChunkEmbeddings(modelId, modelRevision)
+        val sourceRows = chunkEmbeddings.map { it.chunk.id }.distinct()
+            .chunked(SQLITE_SAFE_BIND_LIMIT)
+            .flatMap { ids -> dao.findSourceChunks(ids) }
+            .associateBy { it.chunk.id }
+
+        val vectorCandidates = buildList<Pair<HybridRetrievalCandidate, FloatArray>> {
+            memoryEmbeddings.forEach { embedding ->
+                add(HybridRetrievalCandidate.MemoryHit(embedding.memory) to embedding.vector)
+            }
+            chunkEmbeddings.forEach { embedding ->
+                val row = sourceRows[embedding.chunk.id] ?: return@forEach
+                add(
+                    HybridRetrievalCandidate.SourceHit(
+                        RetrievedSourceChunk(
+                            chunk = row.chunk,
+                            sourceName = row.sourceName,
+                            sourceMimeType = row.sourceMimeType
+                        )
+                    ) to embedding.vector
+                )
+            }
+        }
+
+        val semanticRanked = SemanticVectorSearch.rank(
+            queryVector = queryVector,
+            candidates = vectorCandidates,
+            limit = minOf(MAX_SEMANTIC_CANDIDATES, limit * SEMANTIC_OVERSAMPLE)
+        )
+        val lexicalRanked = buildList {
+            lexical.memoryMatches.forEach { add(HybridRetrievalCandidate.MemoryHit(it)) }
+            lexical.sourceMatches.forEach { add(HybridRetrievalCandidate.SourceHit(it)) }
+        }
+        val fused = ReciprocalRankFusion.fuse(
+            lexical = lexicalRanked,
+            semantic = semanticRanked.map { it.item },
+            limit = limit
+        )
+        val cosineByKey = semanticRanked.associate { it.item.stableKey to it.similarity }
+        val hits = fused.map { ranked ->
+            HybridRankedHit(
+                candidate = ranked.item,
+                fusedScore = ranked.score,
+                lexicalRank = ranked.lexicalRank,
+                semanticRank = ranked.semanticRank,
+                cosineSimilarity = cosineByKey[ranked.item.stableKey]
+            )
+        }
+
+        val directMemoryIds = hits.mapNotNull { hit ->
+            (hit.candidate as? HybridRetrievalCandidate.MemoryHit)?.memory?.id
+        }.distinct()
+        val sourceIds = hits.mapNotNull { hit ->
+            (hit.candidate as? HybridRetrievalCandidate.SourceHit)?.source?.chunk?.sourceId
+        }.distinct()
+        val sourceLinkedMemories = sourceIds.chunked(SQLITE_SAFE_BIND_LIMIT)
+            .flatMap { ids -> if (ids.isEmpty()) emptyList() else dao.findMemoriesForSources(ids) }
+            .filterNot { it.id in directMemoryIds }
+            .distinctBy { it.id }
+
+        val seedIds = (directMemoryIds + sourceLinkedMemories.map { it.id }).distinct()
+        val relationships = seedIds.chunked(SQLITE_SAFE_BIND_LIMIT)
+            .flatMap { ids -> if (ids.isEmpty()) emptyList() else dao.findRelationships(ids) }
+            .distinctBy { it.id }
+        val relatedIds = relationships
+            .flatMap { listOf(it.fromMemoryId, it.toMemoryId) }
+            .filterNot { it in seedIds }
+            .distinct()
+        val relatedMemories = relatedIds.chunked(SQLITE_SAFE_BIND_LIMIT)
+            .flatMap { ids -> if (ids.isEmpty()) emptyList() else dao.findMemories(ids) }
+            .distinctBy { it.id }
+
+        return HybridRetrievalResult(
+            query = cleanQuery,
+            hits = hits,
+            sourceLinkedMemories = sourceLinkedMemories,
+            relationships = relationships,
+            relatedMemories = relatedMemories
+        )
+    }
+
+    private fun empty(query: String) = HybridRetrievalResult(
+        query = query,
+        hits = emptyList(),
+        sourceLinkedMemories = emptyList(),
+        relationships = emptyList(),
+        relatedMemories = emptyList()
+    )
+
+    private companion object {
+        const val SQLITE_SAFE_BIND_LIMIT = 900
+        const val SEMANTIC_OVERSAMPLE = 4
+        const val MAX_SEMANTIC_CANDIDATES = 100
+        const val MAX_LIMIT = 50
+    }
+}
