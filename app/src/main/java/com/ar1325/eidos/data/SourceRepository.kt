@@ -20,6 +20,7 @@ class SourceRepository(
     private val transactionRunner: TransactionRunner
 ) {
     fun observeSources(): Flow<List<SourceEntity>> = sourceDao.observeSources()
+    suspend fun findSource(id: String): SourceEntity? = sourceDao.findById(id)
     fun observeChunks(sourceId: String): Flow<List<SourceChunkEntity>> =
         sourceChunkDao.observeChunks(sourceId)
 
