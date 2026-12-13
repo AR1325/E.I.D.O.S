@@ -215,7 +215,7 @@ abstract class EidosDatabase : RoomDatabase() {
 
         val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(database: SupportSQLiteDatabase) {
-                createMemorySearchIndex(database)
+                createLegacyMemorySearchIndexV5(database)
             }
         }
 
@@ -223,6 +223,40 @@ abstract class EidosDatabase : RoomDatabase() {
             override fun migrate(database: SupportSQLiteDatabase) {
                 rebuildMemorySearchIndex(database)
             }
+        }
+
+        private fun createLegacyMemorySearchIndexV5(database: SupportSQLiteDatabase) {
+            val usesFts5 = runCatching {
+                database.execSQL(
+                    "CREATE VIRTUAL TABLE memories_fts USING fts5(" +
+                        "title, content, content='memories', content_rowid='id', " +
+                        "tokenize='unicode61 remove_diacritics 2')"
+                )
+            }.isSuccess
+
+            if (!usesFts5) {
+                database.execSQL(
+                    "CREATE VIRTUAL TABLE memories_fts USING fts4(" +
+                        "title, content, content='memories', tokenize=unicode61)"
+                )
+            }
+
+            database.execSQL(
+                "CREATE TRIGGER memories_fts_insert AFTER INSERT ON memories BEGIN " +
+                    "INSERT INTO memories_fts(rowid, title, content) VALUES (new.id, new.title, new.content); END"
+            )
+            database.execSQL(
+                "CREATE TRIGGER memories_fts_delete AFTER DELETE ON memories BEGIN " +
+                    "INSERT INTO memories_fts(memories_fts, rowid, title, content) " +
+                    "VALUES ('delete', old.id, old.title, old.content); END"
+            )
+            database.execSQL(
+                "CREATE TRIGGER memories_fts_update AFTER UPDATE OF title, content ON memories BEGIN " +
+                    "INSERT INTO memories_fts(memories_fts, rowid, title, content) " +
+                    "VALUES ('delete', old.id, old.title, old.content); " +
+                    "INSERT INTO memories_fts(rowid, title, content) VALUES (new.id, new.title, new.content); END"
+            )
+            database.execSQL("INSERT INTO memories_fts(memories_fts) VALUES ('rebuild')")
         }
 
         fun rebuildMemorySearchIndex(database: SupportSQLiteDatabase) {
