@@ -9,6 +9,7 @@ import com.ar1325.eidos.data.MemoryKnowledgeRepository
 import com.ar1325.eidos.data.AndroidSourceStorage
 import com.ar1325.eidos.data.MemoryRepository
 import com.ar1325.eidos.data.EmbeddingStore
+import com.ar1325.eidos.data.EmbeddingIndexingService
 import com.ar1325.eidos.data.LocalEmbeddingRuntimeFactory
 import com.ar1325.eidos.data.LocalEmbeddingProvider
 import com.ar1325.eidos.data.LearningProposalRepository
@@ -18,6 +19,8 @@ import com.ar1325.eidos.data.RetrievalRepository
 import com.ar1325.eidos.data.local.EidosDatabase
 
 class EidosApplication : Application() {
+    private lateinit var database: EidosDatabase
+
     lateinit var memoryRepository: MemoryRepository
         private set
 
@@ -42,9 +45,20 @@ class EidosApplication : Application() {
         LocalEmbeddingRuntimeFactory.createMultilingualE5Small(
             modelDirectory = File(filesDir, "models/multilingual-e5-small")
         )
+
+    fun createSemanticIndexingService(): EmbeddingIndexingService {
+        check(::database.isInitialized) { "La base de datos aún no está inicializada." }
+        return EmbeddingIndexingService(
+            provider = createSemanticEmbeddingProvider(),
+            memoryDao = database.memoryDao(),
+            sourceChunkDao = database.sourceChunkDao(),
+            store = embeddingStore
+        )
+    }
+
     override fun onCreate() {
         super.onCreate()
-        val database = Room.databaseBuilder(
+        database = Room.databaseBuilder(
             applicationContext,
             EidosDatabase::class.java,
             "eidos-memory.db"

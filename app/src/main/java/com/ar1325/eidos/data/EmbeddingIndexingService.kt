@@ -51,6 +51,8 @@ class EmbeddingIndexingService(
         return embedSingle(model.queryPrefix + normalizedQuery)
     }
 
+    suspend fun unload() = provider.unload()
+
     private suspend fun embedSingle(input: String): FloatArray {
         val output = provider.embed(listOf(input))
         check(output.size == 1) { "El proveedor devolvió una cantidad incorrecta de vectores." }
