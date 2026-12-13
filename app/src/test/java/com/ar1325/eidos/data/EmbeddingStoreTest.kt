@@ -297,8 +297,8 @@ class EmbeddingStoreTest {
 
     private class FakeProvider : LocalEmbeddingProvider {
         override val descriptor = EmbeddingModelDescriptor(
-            modelId = "eidos-test-model",
-            modelRevision = "test-revision-1",
+            modelId = MODEL,
+            modelRevision = REVISION,
             dimension = 2,
             maxSequenceTokens = 512,
             queryPrefix = "query: ",
