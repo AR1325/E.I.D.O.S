@@ -12,6 +12,13 @@ import java.text.Normalizer
 import java.util.Locale
 import java.util.UUID
 
+data class MemoryDraft(
+    val title: String,
+    val content: String,
+    val memoryType: String = MemoryTypes.NOTE,
+    val epistemicStatus: String = EpistemicStatuses.ASSERTED
+)
+
 class MemoryRepository(
     private val dao: MemoryDao,
     private val revisionDao: MemoryRevisionDao,
@@ -41,6 +48,38 @@ class MemoryRepository(
         memoryType: String? = null,
         epistemicStatus: String? = null
     ): Long = transactionRunner.withTransaction {
+        saveInsideTransaction(id, title, content, createdAt, memoryType, epistemicStatus)
+    }
+
+    /**
+     * Persists a group of captures in one database transaction.
+     */
+    suspend fun saveBatch(drafts: List<MemoryDraft>): List<Long> {
+        val validDrafts = drafts.filter { it.title.isNotBlank() || it.content.isNotBlank() }
+        if (validDrafts.isEmpty()) return emptyList()
+
+        return transactionRunner.withTransaction {
+            validDrafts.map { draft ->
+                saveInsideTransaction(
+                    id = null,
+                    title = draft.title,
+                    content = draft.content,
+                    createdAt = null,
+                    memoryType = draft.memoryType,
+                    epistemicStatus = draft.epistemicStatus
+                )
+            }
+        }
+    }
+
+    private suspend fun saveInsideTransaction(
+        id: Long?,
+        title: String,
+        content: String,
+        createdAt: Long?,
+        memoryType: String?,
+        epistemicStatus: String?
+    ): Long {
         val existing = id?.let { requestedId ->
             dao.findById(requestedId)
                 ?: throw IllegalArgumentException("El recuerdo solicitado ya no existe.")
@@ -59,7 +98,7 @@ class MemoryRepository(
             existing.memoryType == selectedType &&
             existing.epistemicStatus == selectedStatus
         ) {
-            return@withTransaction existing.id
+            return existing.id
         }
 
         val wallClockNow = System.currentTimeMillis()
@@ -137,7 +176,7 @@ class MemoryRepository(
         )
         revisionDao.insert(revision)
         dao.update(persisted.copy(currentRevisionId = revision.revisionId))
-        persisted.id
+        return persisted.id
     }
 
     suspend fun delete(memory: MemoryEntity) {

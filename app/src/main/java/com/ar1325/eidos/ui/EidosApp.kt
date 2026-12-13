@@ -49,6 +49,8 @@ import com.ar1325.eidos.data.MemoryKnowledgeRepository
 import com.ar1325.eidos.data.RetrievalRepository
 import com.ar1325.eidos.data.RetrievalResult
 import com.ar1325.eidos.data.MemoryRepository
+import com.ar1325.eidos.data.MemoryDraft
+import com.ar1325.eidos.data.parseCaptureBlocks
 import com.ar1325.eidos.data.LearningProposalRepository
 import com.ar1325.eidos.data.SourceRepository
 import com.ar1325.eidos.data.local.EpistemicStatuses
@@ -75,6 +77,10 @@ fun EidosApp(
     retrievalRepository: RetrievalRepository
 ) {
     var query by remember { mutableStateOf("") }
+    var batchCaptureVisible by remember { mutableStateOf(false) }
+    var batchCaptureText by remember { mutableStateOf("") }
+    var batchCaptureSaving by remember { mutableStateOf(false) }
+    var batchCaptureError by remember { mutableStateOf<String?>(null) }
     var editorVisible by remember { mutableStateOf(false) }
     var historyVisible by remember { mutableStateOf(false) }
     var connectionsVisible by remember { mutableStateOf(false) }
@@ -269,7 +275,21 @@ fun EidosApp(
                 placeholder = { Text("Buscar en tu memoria") },
                 shape = RoundedCornerShape(16.dp)
             )
-            Spacer(Modifier.size(20.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(
+                    onClick = {
+                        batchCaptureText = ""
+                        batchCaptureError = null
+                        batchCaptureVisible = true
+                    }
+                ) {
+                    Text("Capturar varias ideas")
+                }
+            }
+            Spacer(Modifier.size(8.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -516,6 +536,40 @@ fun EidosApp(
         )
     }
 
+    if (batchCaptureVisible) {
+        CaptureBatchDialog(
+            rawText = batchCaptureText,
+            onRawTextChange = { batchCaptureText = it },
+            isSaving = batchCaptureSaving,
+            errorMessage = batchCaptureError,
+            onSave = { blocks ->
+                scope.launch {
+                    batchCaptureSaving = true
+                    batchCaptureError = null
+                    try {
+                        val drafts = blocks.mapIndexed { index, block ->
+                            val heading = block.lineSequence().firstOrNull().orEmpty().trim()
+                            val title = heading.take(72).ifBlank { "Captura " + (index + 1) }
+                            MemoryDraft(title = title, content = block)
+                        }
+                        repository.saveBatch(drafts)
+                        batchCaptureText = ""
+                        batchCaptureVisible = false
+                    } catch (error: Exception) {
+                        batchCaptureError = error.message ?: "No se pudieron guardar todas las capturas."
+                    } finally {
+                        batchCaptureSaving = false
+                    }
+                }
+            },
+            onDismiss = {
+                if (!batchCaptureSaving) {
+                    batchCaptureVisible = false
+                    batchCaptureError = null
+                }
+            }
+        )
+    }
     selectedSource?.let { currentSource ->
         SourceDetailsDialog(
             source = currentSource,
@@ -859,6 +913,91 @@ private fun EmptyMemoryState(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
+}
+
+@Composable
+private fun CaptureBatchDialog(
+    rawText: String,
+    onRawTextChange: (String) -> Unit,
+    isSaving: Boolean,
+    errorMessage: String?,
+    onSave: (List<String>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val blocks = remember(rawText) { parseCaptureBlocks(rawText) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Captura por bloques") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 500.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    "Escribe con libertad. Deja una línea en blanco entre cada idea y EIDOS las guardará como recuerdos separados.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = rawText,
+                    onValueChange = onRawTextChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 5,
+                    maxLines = 10,
+                    label = { Text("Tus ideas") },
+                    placeholder = { Text("Quiero investigar modelos locales...\n\nTambién tengo una idea para NEXUS...") }
+                )
+                Text(
+                    blocks.size.toString() + if (blocks.size == 1) " bloque detectado" else " bloques detectados",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                blocks.take(5).forEachIndexed { index, block ->
+                    Text(
+                        (index + 1).toString() + ". " +
+                            block.lineSequence().firstOrNull().orEmpty().take(72),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                if (blocks.size > 5) {
+                    Text(
+                        "Y " + (blocks.size - 5) + " bloques más…",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (!errorMessage.isNullOrBlank()) {
+                    Text(
+                        errorMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onSave(blocks) },
+                enabled = blocks.isNotEmpty() && !isSaving
+            ) {
+                Text(
+                    if (isSaving) "Guardando…" else "Guardar " + blocks.size +
+                        if (blocks.size == 1) " recuerdo" else " recuerdos"
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !isSaving) {
+                Text("Cancelar")
+            }
+        },
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(24.dp)
+    )
 }
 
 @Composable
