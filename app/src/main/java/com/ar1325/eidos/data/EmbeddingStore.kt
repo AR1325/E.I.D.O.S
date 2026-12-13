@@ -83,8 +83,15 @@ class EmbeddingStore(
 
     suspend fun currentMemoryEmbeddings(modelId: String, modelRevision: String): List<CurrentMemoryEmbedding> {
         validateModelIdentity(modelId, modelRevision)
-        return memoryEmbeddingDao.findAllForModel(modelId, modelRevision).mapNotNull { stored ->
-            val memory = memoryDao.findById(stored.memoryId) ?: return@mapNotNull null
+        val storedEmbeddings = memoryEmbeddingDao.findAllForModel(modelId, modelRevision)
+        if (storedEmbeddings.isEmpty()) return emptyList()
+        val memories = storedEmbeddings.map { it.memoryId }.distinct()
+            .chunked(SQLITE_SAFE_BIND_LIMIT)
+            .flatMap { ids -> memoryDao.findByIds(ids) }
+            .associateBy { it.id }
+
+        return storedEmbeddings.mapNotNull { stored ->
+            val memory = memories[stored.memoryId] ?: return@mapNotNull null
             if (memory.sensitive) return@mapNotNull null
             if (EmbeddingVectorCodec.sha256(memoryText(memory)) != stored.contentHash) return@mapNotNull null
             val vector = decodeOrSkip(stored.vectorData, stored.dimension) ?: return@mapNotNull null
@@ -94,15 +101,22 @@ class EmbeddingStore(
 
     suspend fun currentSourceChunkEmbeddings(modelId: String, modelRevision: String): List<CurrentSourceChunkEmbedding> {
         validateModelIdentity(modelId, modelRevision)
-        return sourceChunkEmbeddingDao.findAllForModel(modelId, modelRevision).mapNotNull { stored ->
-            val chunk = sourceChunkDao.findById(stored.chunkId) ?: return@mapNotNull null
+        val storedEmbeddings = sourceChunkEmbeddingDao.findAllForModel(modelId, modelRevision)
+        if (storedEmbeddings.isEmpty()) return emptyList()
+        val chunks = storedEmbeddings.map { it.chunkId }.distinct()
+            .chunked(SQLITE_SAFE_BIND_LIMIT)
+            .flatMap { ids -> sourceChunkDao.findByIds(ids) }
+            .associateBy { it.id }
+
+        return storedEmbeddings.mapNotNull { stored ->
+            val chunk = chunks[stored.chunkId] ?: return@mapNotNull null
             if (EmbeddingVectorCodec.sha256(chunkText(chunk)) != stored.contentHash) return@mapNotNull null
             val vector = decodeOrSkip(stored.vectorData, stored.dimension) ?: return@mapNotNull null
             CurrentSourceChunkEmbedding(chunk, vector)
         }
     }
 
-    private fun validateModelIdentity(modelId: String, modelRevision: String) {
+    private companion object {
         require(modelId.isNotBlank()) { "El identificador del modelo está vacío." }
         require(modelRevision.isNotBlank()) { "La revisión del modelo está vacía." }
     }

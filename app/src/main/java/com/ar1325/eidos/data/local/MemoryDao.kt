@@ -18,6 +18,9 @@ interface MemoryDao {
     @Query("SELECT * FROM memories WHERE id = :id AND deletedAt IS NULL LIMIT 1")
     suspend fun findById(id: Long): MemoryEntity?
 
+    @Query("SELECT * FROM memories WHERE id IN (:ids) AND deletedAt IS NULL")
+    suspend fun findByIds(ids: List<Long>): List<MemoryEntity>
+
     @Insert
     suspend fun insert(memory: MemoryEntity): Long
 
@@ -47,6 +50,9 @@ interface SourceDao {
 interface SourceChunkDao {
     @Query("SELECT * FROM source_chunks WHERE id = :id LIMIT 1")
     suspend fun findById(id: String): SourceChunkEntity?
+
+    @Query("SELECT * FROM source_chunks WHERE id IN (:ids)")
+    suspend fun findByIds(ids: List<String>): List<SourceChunkEntity>
 
     @Query("SELECT * FROM source_chunks WHERE sourceId = :sourceId ORDER BY chunkIndex ASC")
     fun observeChunks(sourceId: String): Flow<List<SourceChunkEntity>>
