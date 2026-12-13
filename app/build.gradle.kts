@@ -54,6 +54,7 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     implementation(libs.onnxruntime.android)
+    implementation(libs.skainet.frontend.text.android)
     ksp(libs.androidx.room.compiler)
 
     testImplementation(libs.junit)
