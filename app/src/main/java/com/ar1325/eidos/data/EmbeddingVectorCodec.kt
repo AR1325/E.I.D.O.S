@@ -16,7 +16,7 @@ object EmbeddingVectorCodec {
 
         return ByteBuffer.allocate(vector.size * Float.SIZE_BYTES)
             .order(ByteOrder.LITTLE_ENDIAN)
-            .apply { vector.forEach(::putFloat) }
+            .apply { vector.forEach { putFloat(it) } }
             .array()
     }
 
