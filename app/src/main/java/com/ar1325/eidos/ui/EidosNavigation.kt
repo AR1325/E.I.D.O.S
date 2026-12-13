@@ -56,6 +56,8 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+private const val MAX_GRAPH_CANVAS_NODES = 80
+
 internal enum class EidosDestination(val label: String, val marker: String) {
     HOME("Inicio", "⌂"),
     EXPLORE("Explorar", "◌"),
@@ -88,18 +90,23 @@ internal fun EidosGraphScreen(
     onOpenMemory: (MemoryEntity) -> Unit,
     onManageConnections: (MemoryEntity) -> Unit
 ) {
+    val visibleMemories = remember(memories) { memories.take(MAX_GRAPH_CANVAS_NODES) }
     val memoryById = memories.associateBy { it.id }
-    val edges = relationships.filter {
+    val visibleMemoryIds = remember(visibleMemories) { visibleMemories.map { it.id }.toSet() }
+    val allEdges = relationships.filter {
         it.status != RelationshipStatuses.REJECTED &&
             memoryById.containsKey(it.fromMemoryId) &&
             memoryById.containsKey(it.toMemoryId)
+    }
+    val edges = remember(allEdges, visibleMemoryIds) {
+        allEdges.filter { it.fromMemoryId in visibleMemoryIds && it.toMemoryId in visibleMemoryIds }
     }
     val confirmedColor = MaterialTheme.colorScheme.primary
     val proposedColor = MaterialTheme.colorScheme.tertiary
     var selectedMemoryId by remember(memories) { mutableStateOf<Long?>(null) }
     var zoom by remember(memories) { mutableFloatStateOf(1f) }
     var panOffset by remember(memories) { mutableStateOf(Offset.Zero) }
-    val selectedMemory = memories.firstOrNull { it.id == selectedMemoryId }
+    val selectedMemory = visibleMemories.firstOrNull { it.id == selectedMemoryId }
 
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -111,11 +118,11 @@ internal fun EidosGraphScreen(
             style = MaterialTheme.typography.titleMedium
         )
         Text(
-            memories.size.toString() + " nodos · " + edges.size + " conexiones",
+            visibleMemories.size.toString() + " nodos · " + edges.size + " conexiones",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.secondary
         )
-        if (memories.isEmpty()) {
+        if (visibleMemories.isEmpty()) {
             Text("Todavía no hay recuerdos para representar.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             Surface(
@@ -126,21 +133,21 @@ internal fun EidosGraphScreen(
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
-                        .pointerInput(memories) {
+                        .pointerInput(visibleMemories) {
                             detectTapGestures { tap ->
                                 val center = Offset(size.width / 2f, size.height / 2f)
                                 val radius = minOf(size.width, size.height) * 0.34f
-                                val positions = memories.mapIndexed { index, _ ->
-                                    if (memories.size == 1) center
+                                val positions = visibleMemories.mapIndexed { index, _ ->
+                                    if (visibleMemories.size == 1) center
                                     else {
-                                        val angle = -PI / 2.0 + (2.0 * PI * index / memories.size)
+                                        val angle = -PI / 2.0 + (2.0 * PI * index / visibleMemories.size)
                                         Offset(
                                             center.x + cos(angle).toFloat() * radius,
                                             center.y + sin(angle).toFloat() * radius
                                         )
                                     }
                                 }
-                                val nearest = memories.indices.minByOrNull { index ->
+                                val nearest = visibleMemories.indices.minByOrNull { index ->
                                     val point = positions[index]
                                     val transformed = Offset(
                                         center.x + (point.x - center.x) * zoom + panOffset.x,
@@ -155,12 +162,12 @@ internal fun EidosGraphScreen(
                                         center.y + (point.y - center.y) * zoom + panOffset.y
                                     )
                                     if ((transformed - tap).getDistance() <= 30.dp.toPx()) {
-                                        selectedMemoryId = memories[nearest].id
+                                        selectedMemoryId = visibleMemories[nearest].id
                                     }
                                 }
                             }
                         }
-                        .pointerInput(memories) {
+                        .pointerInput(visibleMemories) {
                             detectTransformGestures { _, panChange, zoomChange, _ ->
                                 zoom = (zoom * zoomChange).coerceIn(0.7f, 3f)
                                 panOffset += panChange
@@ -169,10 +176,10 @@ internal fun EidosGraphScreen(
                 ) {
                     val center = Offset(size.width / 2f, size.height / 2f)
                     val radius = minOf(size.width, size.height) * 0.34f
-                    val positions = memories.mapIndexed { index, _ ->
-                        if (memories.size == 1) center
+                    val positions = visibleMemories.mapIndexed { index, _ ->
+                        if (visibleMemories.size == 1) center
                         else {
-                            val angle = -PI / 2.0 + (2.0 * PI * index / memories.size)
+                            val angle = -PI / 2.0 + (2.0 * PI * index / visibleMemories.size)
                             Offset(
                                 center.x + cos(angle).toFloat() * radius,
                                 center.y + sin(angle).toFloat() * radius
@@ -183,7 +190,7 @@ internal fun EidosGraphScreen(
                         center.x + (point.x - center.x) * zoom + panOffset.x,
                         center.y + (point.y - center.y) * zoom + panOffset.y
                     )
-                    val indexById = memories.mapIndexed { index, memory -> memory.id to index }.toMap()
+                    val indexById = visibleMemories.mapIndexed { index, memory -> memory.id to index }.toMap()
                     edges.forEach { edge ->
                         val from = positions[indexById[edge.fromMemoryId] ?: return@forEach]
                         val to = positions[indexById[edge.toMemoryId] ?: return@forEach]
@@ -201,7 +208,7 @@ internal fun EidosGraphScreen(
                         )
                     }
                     positions.forEachIndexed { index, point ->
-                        val selected = memories[index].id == selectedMemoryId
+                        val selected = visibleMemories[index].id == selectedMemoryId
                         val location = transformed(point)
                         if (selected) {
                             drawCircle(
@@ -229,6 +236,9 @@ internal fun EidosGraphScreen(
                         )
                     }
                 }
+            }
+            if (memories.size > MAX_GRAPH_CANVAS_NODES) {
+                Text("El mapa muestra los ${MAX_GRAPH_CANVAS_NODES} recuerdos más recientes; la lista conserva todos los nodos.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),

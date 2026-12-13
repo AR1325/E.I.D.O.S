@@ -368,7 +368,7 @@ class EmbeddingStore(
         val stored = fetched.take(limit)
         val chunks = stored.map { it.chunkId }.distinct()
             .chunked(SQLITE_SAFE_BIND_LIMIT)
-            .flatMap { ids -> sourceChunkDao.findByIds(ids) }
+            .flatMap { ids -> sourceChunkDao.findEligibleByIds(ids) }
             .associateBy { it.id }
 
         val items = stored.mapNotNull { embedding ->

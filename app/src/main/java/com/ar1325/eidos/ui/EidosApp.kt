@@ -138,10 +138,13 @@ fun EidosApp(
     val graphRelationshipsFlow = remember { knowledgeRepository.observeAllRelationships() }
     val graphRelationships by graphRelationshipsFlow.collectAsState(initial = emptyList())
 
-    val memoriesFlow = remember(query) { repository.observeMemories(query) }
-    val memories by memoriesFlow.collectAsState(initial = emptyList())
     val allMemoriesFlow = remember { repository.observeMemories("") }
     val allMemories by allMemoriesFlow.collectAsState(initial = emptyList())
+    val filteredMemoriesFlow = remember(query) {
+        if (query.isBlank()) flowOf(emptyList()) else repository.observeMemories(query)
+    }
+    val filteredMemories by filteredMemoriesFlow.collectAsState(initial = emptyList())
+    val memories = if (query.isBlank()) allMemories else filteredMemories
     val proposalsFlow = remember { learningProposalRepository.observe(ProposalStatuses.PENDING) }
     val pendingProposals by proposalsFlow.collectAsState(initial = emptyList())
     val sourcesFlow = remember { sourceRepository.observeSources() }
@@ -710,6 +713,8 @@ fun EidosApp(
         SourceLibraryDialog(
             sources = sources,
             importing = sourceImporting,
+            importSensitive = newSourceSensitive,
+            onImportSensitiveChange = { newSourceSensitive = it },
             statusMessage = sourceStatusMessage,
             errorMessage = sourceErrorMessage,
             onImport = {

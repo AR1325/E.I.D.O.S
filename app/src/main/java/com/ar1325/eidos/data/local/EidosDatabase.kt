@@ -307,7 +307,8 @@ abstract class EidosDatabase : RoomDatabase() {
                     "AFTER UPDATE OF sensitive ON sources " +
                     "WHEN old.sensitive = 0 AND new.sensitive = 1 " +
                     "BEGIN DELETE FROM source_chunk_embeddings WHERE chunkId IN " +
-                    "(SELECT id FROM source_chunks WHERE sourceId = new.id); END"
+                    "(SELECT id FROM source_chunks WHERE sourceId = new.id); " +
+                    "UPDATE memory_evidence SET excerpt = NULL WHERE sourceId = new.id; END"
             )
         }
 

@@ -137,7 +137,7 @@ class RetrievalRepository(
 
         const val MEMORY_SEARCH_SQL =
             "SELECT * FROM memories " +
-                "WHERE deletedAt IS NULL AND id IN (" +
+                "WHERE deletedAt IS NULL AND sensitive = 0 AND id IN (" +
                 "SELECT rowid FROM memories_fts WHERE memories_fts MATCH ?) " +
                 "ORDER BY updatedAt DESC LIMIT ?"
 
@@ -145,7 +145,7 @@ class RetrievalRepository(
             "SELECT source_chunks.*, sources.displayName AS sourceName, " +
                 "sources.mimeType AS sourceMimeType " +
                 "FROM source_chunks INNER JOIN sources ON sources.id = source_chunks.sourceId " +
-                "WHERE sources.ingestionStatus = 'ready' AND source_chunks.rowid IN (" +
+                "WHERE sources.ingestionStatus = 'ready' AND sources.sensitive = 0 AND source_chunks.rowid IN (" +
                 "SELECT rowid FROM source_chunks_fts WHERE source_chunks_fts MATCH ?) " +
                 "ORDER BY source_chunks.createdAt DESC, source_chunks.sourceId, source_chunks.chunkIndex " +
                 "LIMIT ?"

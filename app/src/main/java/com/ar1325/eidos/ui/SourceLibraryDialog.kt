@@ -93,6 +93,9 @@ fun SourceLibraryDialog(
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(source.displayName, style = MaterialTheme.typography.titleSmall)
+                                    if (source.sensitive) {
+                                        Text("SENSIBLE · EXCLUIDA DE BÚSQUEDA", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+                                    }
                                     Text(
                                         listOfNotNull(
                                             source.mimeType,
