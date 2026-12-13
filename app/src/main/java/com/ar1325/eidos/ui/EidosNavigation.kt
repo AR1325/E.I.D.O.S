@@ -45,6 +45,7 @@ import com.ar1325.eidos.data.RetrievalResult
 import com.ar1325.eidos.data.HybridRetrievalResult
 import com.ar1325.eidos.data.HybridRetrievalCandidate
 import com.ar1325.eidos.data.LocalModelAssetVerification
+import com.ar1325.eidos.data.EmbeddingIndexProgress
 import com.ar1325.eidos.data.local.LearningProposalEntity
 import com.ar1325.eidos.data.local.MemoryEntity
 import com.ar1325.eidos.data.local.MemoryRelationshipEntity
@@ -378,6 +379,10 @@ internal fun EidosSourcesScreen(
     onOpenSource: (SourceEntity) -> Unit,
     modelVerification: LocalModelAssetVerification?,
     modelImporting: Boolean,
+    isIndexing: Boolean,
+    indexProgress: EmbeddingIndexProgress?,
+    onStartIndexing: () -> Unit,
+    onCancelIndexing: () -> Unit,
     modelMessage: String?,
     modelError: String?,
     modelTesting: Boolean,
@@ -422,12 +427,35 @@ internal fun EidosSourcesScreen(
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onChooseModel, enabled = !modelImporting) {
+                    OutlinedButton(onClick = onChooseModel, enabled = !modelImporting && !isIndexing) {
                         Text("Elegir modelo ONNX")
                     }
-                    OutlinedButton(onClick = onChooseTokenizer, enabled = !modelImporting) {
+                    OutlinedButton(onClick = onChooseTokenizer, enabled = !modelImporting && !isIndexing) {
                         Text("Elegir tokenizer")
                     }
+                }
+                if (modelVerification?.isReady == true && !isIndexing) {
+                    Button(onClick = onStartIndexing, enabled = !modelImporting) {
+                        Text("Indexar recuerdos y documentos")
+                    }
+                }
+                if (isIndexing) {
+                    val progress = indexProgress
+                    Text("Indexando en lotes pequeños…", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                    if (progress != null) {
+                        Text(
+                            progress.memoriesIndexed.toString() + "/" + progress.memoriesTotal + " recuerdos · " +
+                                progress.sourceChunksIndexed + "/" + progress.sourceChunksTotal + " fragmentos de documentos",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            progress.totalProcessed.toString() + "/" + progress.totalItems + " elementos procesados",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                    OutlinedButton(onClick = onCancelIndexing) { Text("Cancelar indexado") }
                 }
                 if (modelImporting) {
                     Text("Verificando e instalando archivo…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
