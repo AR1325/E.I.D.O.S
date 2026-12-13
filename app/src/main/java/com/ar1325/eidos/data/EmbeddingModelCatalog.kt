@@ -94,3 +94,38 @@ object LocalModelAssetVerifier {
         }
     }
 }
+
+/** Builds the E5 provider only after both local assets pass SHA-256 verification. */
+object LocalEmbeddingRuntimeFactory {
+    fun createMultilingualE5Small(
+        modelDirectory: File,
+        intraOpThreads: Int = 2,
+        maxBatchSize: Int = 4
+    ): AndroidOnnxEmbeddingProvider {
+        val spec = EmbeddingModelCatalog.multilingualE5Small
+        val verification = LocalModelAssetVerifier.verify(modelDirectory, spec)
+        check(verification.isReady) {
+            buildString {
+                append("El paquete local de embeddings no está listo.")
+                if (verification.missingFiles.isNotEmpty()) {
+                    append(" Archivos ausentes: ")
+                    append(verification.missingFiles.joinToString())
+                }
+                if (verification.checksumMismatches.isNotEmpty()) {
+                    append(" Archivos con hash incorrecto: ")
+                    append(verification.checksumMismatches.joinToString())
+                }
+            }
+        }
+
+        val modelFile = File(modelDirectory, spec.model.relativePath)
+        val tokenizerFile = File(modelDirectory, spec.tokenizer.relativePath)
+        return AndroidOnnxEmbeddingProvider(
+            modelFile = modelFile,
+            descriptor = spec.descriptor,
+            tokenizer = HuggingFaceJsonLocalTokenizer(tokenizerFile),
+            intraOpThreads = intraOpThreads,
+            maxBatchSize = maxBatchSize
+        )
+    }
+}

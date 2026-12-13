@@ -1,6 +1,7 @@
 package com.ar1325.eidos
 
 import android.app.Application
+import java.io.File
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -8,6 +9,8 @@ import com.ar1325.eidos.data.MemoryKnowledgeRepository
 import com.ar1325.eidos.data.AndroidSourceStorage
 import com.ar1325.eidos.data.MemoryRepository
 import com.ar1325.eidos.data.EmbeddingStore
+import com.ar1325.eidos.data.LocalEmbeddingRuntimeFactory
+import com.ar1325.eidos.data.LocalEmbeddingProvider
 import com.ar1325.eidos.data.LearningProposalRepository
 import com.ar1325.eidos.data.RoomTransactionRunner
 import com.ar1325.eidos.data.SourceRepository
@@ -33,6 +36,12 @@ class EidosApplication : Application() {
     lateinit var embeddingStore: EmbeddingStore
         private set
 
+
+    /** Creates an optional local CPU embedding provider when a verified model package exists. */
+    fun createSemanticEmbeddingProvider(): LocalEmbeddingProvider =
+        LocalEmbeddingRuntimeFactory.createMultilingualE5Small(
+            modelDirectory = File(filesDir, "models/multilingual-e5-small")
+        )
     override fun onCreate() {
         super.onCreate()
         val database = Room.databaseBuilder(
