@@ -17,9 +17,11 @@ import java.util.UUID
         MemoryEvidenceEntity::class,
         AppSettingEntity::class,
         SourceChunkEntity::class,
-        LearningProposalEntity::class
+        LearningProposalEntity::class,
+        MemoryEmbeddingEntity::class,
+        SourceChunkEmbeddingEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class EidosDatabase : RoomDatabase() {
@@ -32,6 +34,8 @@ abstract class EidosDatabase : RoomDatabase() {
     abstract fun memoryEvidenceDao(): MemoryEvidenceDao
     abstract fun appSettingDao(): AppSettingDao
     abstract fun learningProposalDao(): LearningProposalDao
+    abstract fun memoryEmbeddingDao(): MemoryEmbeddingDao
+    abstract fun sourceChunkEmbeddingDao(): SourceChunkEmbeddingDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -229,6 +233,32 @@ abstract class EidosDatabase : RoomDatabase() {
         val MIGRATION_6_7 = object : Migration(6, 7) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 createSourceChunkSearchIndex(database)
+            }
+        }
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS memory_embeddings (" +
+                        "memoryId INTEGER NOT NULL, modelId TEXT NOT NULL, modelRevision TEXT NOT NULL, " +
+                        "dimension INTEGER NOT NULL, vectorData BLOB NOT NULL, contentHash TEXT NOT NULL, " +
+                        "embeddedAt INTEGER NOT NULL, PRIMARY KEY(memoryId, modelId, modelRevision), " +
+                        "FOREIGN KEY(memoryId) REFERENCES memories(id) ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                database.execSQL(
+                    "CREATE INDEX index_memory_embeddings_modelId_modelRevision " +
+                        "ON memory_embeddings(modelId, modelRevision)"
+                )
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS source_chunk_embeddings (" +
+                        "chunkId TEXT NOT NULL, modelId TEXT NOT NULL, modelRevision TEXT NOT NULL, " +
+                        "dimension INTEGER NOT NULL, vectorData BLOB NOT NULL, contentHash TEXT NOT NULL, " +
+                        "embeddedAt INTEGER NOT NULL, PRIMARY KEY(chunkId, modelId, modelRevision), " +
+                        "FOREIGN KEY(chunkId) REFERENCES source_chunks(id) ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                database.execSQL(
+                    "CREATE INDEX index_source_chunk_embeddings_modelId_modelRevision " +
+                        "ON source_chunk_embeddings(modelId, modelRevision)"
+                )
             }
         }
 
