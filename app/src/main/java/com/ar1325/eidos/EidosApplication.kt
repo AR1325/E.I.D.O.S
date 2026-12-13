@@ -142,7 +142,8 @@ class EidosApplication : Application() {
             memoryDao = database.memoryDao(),
             sourceChunkDao = database.sourceChunkDao(),
             memoryEmbeddingDao = database.memoryEmbeddingDao(),
-            sourceChunkEmbeddingDao = database.sourceChunkEmbeddingDao()
+            sourceChunkEmbeddingDao = database.sourceChunkEmbeddingDao(),
+            transactionRunner = transactionRunner
         )
     }
 }
