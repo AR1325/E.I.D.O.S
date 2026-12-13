@@ -5,7 +5,6 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,11 +13,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -46,8 +43,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import com.ar1325.eidos.R
 import com.ar1325.eidos.ui.theme.EidosPalette
 import com.ar1325.eidos.ui.identity.EidosMark
@@ -1108,15 +1103,6 @@ private fun EmptyMemoryState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        if (!hasQuery) {
-            Image(
-                painter = painterResource(R.drawable.eidos_brand_lockup),
-                contentDescription = "EIDOS · Intelligence Application · A new framework for intelligence",
-                modifier = Modifier.width(108.dp).height(192.dp),
-                contentScale = ContentScale.Fit
-            )
-            Spacer(Modifier.size(14.dp))
-        }
         Text(
             if (hasQuery) "No encontramos coincidencias" else "Todavía no hay recuerdos",
             style = MaterialTheme.typography.titleMedium,
