@@ -37,16 +37,16 @@ jobs:
         run: |
           sdkmanager "platforms;android-37.2" "build-tools;37.0.0"
       - name: Run unit tests and assemble debug APK
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
       - name: Verify exported Room schema
         run: |
-          schema="app/schemas/com.ar1325.eidos.data.local.EidosDatabase/9.json"
+          schema="app/schemas/com.ar1325.eidos.data.local.EidosDatabase/10.json"
           if [ ! -s "$schema" ]; then
-            echo "::error::Room schema v9 was not exported to $schema. Check the KSP room.schemaLocation configuration."
+            echo "::error::Room schema v10 was not exported to $schema. Check the KSP room.schemaLocation configuration."
             find app -maxdepth 6 -type f -path '*/schemas/*' -print || true
             exit 1
           fi
-          grep -q '"version"[[:space:]]*:[[:space:]]*9' "$schema"
+          grep -q '"version"[[:space:]]*:[[:space:]]*10' "$schema"
       - name: Enable KVM for the emulator
         run: |
           if [ -e /dev/kvm ]; then
