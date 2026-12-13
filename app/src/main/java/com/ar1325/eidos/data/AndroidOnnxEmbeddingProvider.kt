@@ -151,7 +151,7 @@ class AndroidOnnxEmbeddingProvider(
                 }
                 val values = output.floatBuffer
                     ?: throw IllegalStateException("La salida del modelo no contiene valores float.")
-                pool(values, batch)
+                EmbeddingOutputPooler.pool(values, batch, descriptor)
             }
             return pooled
         } finally {
@@ -159,46 +159,4 @@ class AndroidOnnxEmbeddingProvider(
         }
     }
 
-    private fun pool(values: java.nio.FloatBuffer, batch: PaddedTokenBatch): List<FloatArray> {
-        val dimension = descriptor.dimension
-        val expectedElements = batch.batchSize * batch.sequenceLength * dimension
-        require(values.remaining() == expectedElements) {
-            "La cantidad de valores de salida no coincide con la forma declarada."
-        }
-
-        return List(batch.batchSize) { row ->
-            val vector = FloatArray(dimension)
-            val rowOffset = row * batch.sequenceLength
-            val activeTokens = (0 until batch.sequenceLength).filter { token ->
-                batch.attentionMask[rowOffset + token] != 0L
-            }
-            require(activeTokens.isNotEmpty()) { "Una secuencia no contiene tokens activos." }
-
-            when (descriptor.pooling) {
-                EmbeddingPoolingStrategy.CLS -> {
-                    val tokenOffset = (rowOffset + activeTokens.first()) * dimension
-                    for (column in 0 until dimension) {
-                        vector[column] = values.get(tokenOffset + column)
-                    }
-                }
-                EmbeddingPoolingStrategy.MEAN -> {
-                    for (token in activeTokens) {
-                        val tokenOffset = (rowOffset + token) * dimension
-                        for (column in 0 until dimension) {
-                            vector[column] += values.get(tokenOffset + column) / activeTokens.size
-                        }
-                    }
-                }
-            }
-
-            require(vector.all { it.isFinite() }) { "El modelo generó valores no finitos." }
-            if (descriptor.l2Normalized) normalize(vector) else vector
-        }
-    }
-
-    private fun normalize(vector: FloatArray): FloatArray {
-        val norm = kotlin.math.sqrt(vector.sumOf { value -> value.toDouble() * value.toDouble() })
-        require(norm > 0.0 && norm.isFinite()) { "El modelo generó un embedding nulo." }
-        return FloatArray(vector.size) { index -> (vector[index] / norm).toFloat() }
-    }
 }
