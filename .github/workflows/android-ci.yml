@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   pull_request:
-    branches: [main, feature/android-foundation, feature/eidos-visual-identity]
+    branches: [main, feature/android-foundation, feature/eidos-visual-identity, feature/interactive-cognitive-graph]
   push:
     branches: [main, feature/eidos-visual-identity, feature/interactive-cognitive-graph]
   workflow_dispatch:
