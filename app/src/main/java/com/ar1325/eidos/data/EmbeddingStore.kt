@@ -35,7 +35,10 @@ class EmbeddingStore(
     private val memoryDao: MemoryDao,
     private val sourceChunkDao: SourceChunkDao,
     private val memoryEmbeddingDao: MemoryEmbeddingDao,
-    private val sourceChunkEmbeddingDao: SourceChunkEmbeddingDao
+    private val sourceChunkEmbeddingDao: SourceChunkEmbeddingDao,
+    private val transactionRunner: TransactionRunner = object : TransactionRunner {
+        override suspend fun <T> withTransaction(block: suspend () -> T): T = block()
+    }
 ) : SemanticEmbeddingCandidates {
     suspend fun indexMemory(
         memoryId: Long,
@@ -44,7 +47,7 @@ class EmbeddingStore(
         sourceTextSnapshot: String,
         vector: FloatArray,
         embeddedAt: Long = System.currentTimeMillis()
-    ) {
+    ) = transactionRunner.withTransaction {
         validateModelIdentity(modelId, modelRevision)
         validateVector(vector)
         val memory = memoryDao.findById(memoryId)
@@ -80,7 +83,7 @@ class EmbeddingStore(
         sourceTextSnapshot: String,
         vector: FloatArray,
         embeddedAt: Long = System.currentTimeMillis()
-    ) {
+    ) = transactionRunner.withTransaction {
         validateModelIdentity(modelId, modelRevision)
         validateVector(vector)
         val chunk = sourceChunkDao.findById(chunkId)
@@ -108,9 +111,9 @@ class EmbeddingStore(
         modelId: String,
         modelRevision: String,
         drafts: List<MemoryEmbeddingDraft>
-    ): Int {
+    ): Int = transactionRunner.withTransaction {
         validateModelIdentity(modelId, modelRevision)
-        if (drafts.isEmpty()) return 0
+        if (drafts.isEmpty()) return@withTransaction 0
         drafts.forEach { validateVector(it.vector) }
         val currentMemories = drafts.map { it.memoryId }.distinct()
             .chunked(SQLITE_SAFE_BIND_LIMIT)
@@ -138,14 +141,14 @@ class EmbeddingStore(
             )
         }.distinctBy { it.memoryId }
         if (accepted.isNotEmpty()) memoryEmbeddingDao.upsertAll(accepted)
-        return accepted.size
+        accepted.size
     }
 
     suspend fun indexSourceChunkBatch(
         modelId: String,
         modelRevision: String,
         drafts: List<SourceChunkEmbeddingDraft>
-    ): Int {
+    ): Int = transactionRunner.withTransaction {
         validateModelIdentity(modelId, modelRevision)
         if (drafts.isEmpty()) return 0
         drafts.forEach { validateVector(it.vector) }
