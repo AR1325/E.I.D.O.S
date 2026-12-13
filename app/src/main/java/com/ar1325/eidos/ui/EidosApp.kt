@@ -73,6 +73,7 @@ fun EidosApp(
     var historyVisible by remember { mutableStateOf(false) }
     var connectionsVisible by remember { mutableStateOf(false) }
     var graphVisible by remember { mutableStateOf(false) }
+    var destination by remember { mutableStateOf(EidosDestination.HOME) }
     var editingMemory by remember { mutableStateOf<MemoryEntity?>(null) }
     var connectionError by remember { mutableStateOf<String?>(null) }
     var learningVisible by remember { mutableStateOf(false) }
@@ -147,18 +148,26 @@ fun EidosApp(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = {
-                    editingMemory = null
-                    editorVisible = true
-                },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
-            ) {
-                Text("+", style = MaterialTheme.typography.headlineMedium)
+        bottomBar = {
+            EidosBottomNavigation(
+                selected = destination,
+                onSelect = { destination = it }
+            )
+        },
+        floatingActionButton = if (destination == EidosDestination.HOME) {
+            {
+                FloatingActionButton(
+                    onClick = {
+                        editingMemory = null
+                        editorVisible = true
+                    },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ) {
+                    Text("+", style = MaterialTheme.typography.headlineMedium)
+                }
             }
-        }
+        } else null
     ) { padding ->
         Column(
             modifier = Modifier
@@ -233,6 +242,7 @@ fun EidosApp(
                 }
             }
 
+            if (destination == EidosDestination.HOME) {
             Spacer(Modifier.size(28.dp))
             Text(
                 "Un lugar para conectar lo que importa.",
@@ -260,7 +270,7 @@ fun EidosApp(
                     color = MaterialTheme.colorScheme.secondary,
                     fontWeight = FontWeight.SemiBold
                 )
-                TextButton(onClick = { graphVisible = true }) {
+                TextButton(onClick = { destination = EidosDestination.EXPLORE }) {
                     Text("EXPLORAR")
                 }
                 Spacer(Modifier.weight(1f))
@@ -293,6 +303,53 @@ fun EidosApp(
                         )
                     }
                     item { Spacer(Modifier.size(82.dp)) }
+                }
+            }
+            } else {
+                when (destination) {
+                    EidosDestination.HOME -> Unit
+                    EidosDestination.EXPLORE -> EidosGraphScreen(
+                        memories = allMemories,
+                        relationships = graphRelationships,
+                        onOpenMemory = { memory ->
+                            editingMemory = memory
+                            connectionError = null
+                            editorVisible = true
+                        }
+                    )
+                    EidosDestination.SOURCES -> EidosSourcesScreen(
+                        sources = sources,
+                        importing = sourceImporting,
+                        onImport = {
+                            documentPicker.launch(
+                                arrayOf("text/*", "application/json", "application/xml", "application/yaml", "application/x-yaml")
+                            )
+                        },
+                        onOpenSource = { source ->
+                            selectedSource = source
+                            sourceEvidenceMessage = null
+                            sourceEvidenceError = null
+                        }
+                    )
+                    EidosDestination.LEARNING -> EidosLearningScreen(
+                        proposals = pendingProposals,
+                        onAccept = { proposal ->
+                            scope.launch {
+                                runCatching {
+                                    learningProposalRepository.review(proposal.id, ProposalStatuses.ACCEPTED)
+                                }.onFailure { learningError = it.message ?: "No se pudo aceptar la propuesta." }
+                            }
+                        },
+                        onReject = { proposal ->
+                            scope.launch {
+                                runCatching {
+                                    learningProposalRepository.review(proposal.id, ProposalStatuses.REJECTED)
+                                }.onFailure { learningError = it.message ?: "No se pudo rechazar la propuesta." }
+                            }
+                        },
+                        onReviewDetails = { learningVisible = true }
+                    )
+                    EidosDestination.CONVERSATION -> EidosConversationScreen()
                 }
             }
         }
