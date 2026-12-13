@@ -114,7 +114,7 @@ The exact scan remains the correctness oracle. ANN is acceptable only if its lat
 
 Until these gates pass, EIDOS continues to treat lexical + evidence + graph retrieval as its reliable baseline.
 
-## Current implementation snapshot · PR #9 / Room v9
+## Current implementation snapshot · PR #9 / Room v10
 
 - Android ONNX Runtime CPU provider and local Hugging Face tokenizer adapter are implemented.
 - Model installation is user-initiated and verifies pinned SHA-256 values. No model weights are bundled or downloaded automatically by the app.
@@ -178,3 +178,16 @@ adb logcat -d -s EIDOS_ROOM_BENCH:I
 
 Preserve the full output with the device model, Android build, app commit, and battery/thermal conditions. This is an in-memory Room benchmark, not a disk-backed production benchmark. It gives a repeatable comparison of DAO, validation, decode and ranking overhead without mixing in unpredictable flash storage latency.
 
+
+
+## Privacy and incremental-indexing update · Room v10
+
+- Memories and sources carry an explicit sensitive flag. Sensitive content is excluded from FTS and semantic candidate pages.
+- Changing a source to sensitive removes its source-chunk FTS entries, deletes stored source embeddings and clears excerpt copies linked as evidence.
+- A sensitive re-import upgrades the existing deduplicated source record instead of silently ignoring the privacy choice.
+- Source deletion purges evidence excerpts and database-derived fragments, vectors and FTS entries, then deletes the private original. Startup reconciliation removes old unreferenced source files.
+- Indexing checks existing vectors by model revision, dimension, content hash and decodability, skipping current embeddings instead of repeating ONNX inference.
+- The application reuses a verified ONNX provider across searches and indexing. Model checksum verification/session creation run off the main thread; memory pressure triggers explicit unload.
+- The graph canvas draws a bounded recent subset while retaining the complete list.
+
+These behaviours have automated unit/instrumentation coverage added in the current branch. CI and physical A55 validation must still pass before making production or performance claims.
