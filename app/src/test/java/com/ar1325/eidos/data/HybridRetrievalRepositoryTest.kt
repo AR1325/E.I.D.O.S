@@ -137,6 +137,36 @@ class HybridRetrievalRepositoryTest {
     }
 
     @Test
+    fun semanticRankingComparesMemoryAndSourceChunksInOneGlobalCandidateSet() = runBlocking {
+        val memoryHit = memory(1L, "Recuerdo poco similar")
+        val chunk = SourceChunkEntity(
+            id = "chunk-best", sourceId = "source-best", chunkIndex = 0,
+            content = "El fragmento más relevante", charStart = 0, charEnd = 27, createdAt = 1L
+        )
+        val candidates = FakeCandidates(
+            memories = listOf(CurrentMemoryEmbedding(memoryHit, floatArrayOf(0f, 1f))),
+            chunks = listOf(CurrentSourceChunkEmbedding(chunk, floatArrayOf(1f, 0f)))
+        )
+        val dao = FakeRetrievalDao(
+            sourceRows = listOf(SourceChunkSearchRow(chunk, "research.txt", "text/plain"))
+        )
+        val repository = HybridRetrievalRepository(
+            lexicalSearch = { RetrievalResult.empty(it) },
+            embedQuery = { floatArrayOf(1f, 0f) },
+            modelId = "test-model",
+            modelRevision = "r1",
+            semanticCandidates = candidates,
+            dao = dao
+        )
+
+        val result = repository.search("consulta")
+
+        assertEquals("source:chunk-best", result.hits.first().candidate.stableKey)
+        assertEquals(1f, result.hits.first().cosineSimilarity ?: 0f, 0.00001f)
+        assertEquals("research.txt", (result.hits.first().candidate as HybridRetrievalCandidate.SourceHit).source.sourceName)
+    }
+
+    @Test
     fun blankQueryReturnsEmptyWithoutCallingLexicalOrSemanticEngines() = runBlocking {
         var lexicalCalls = 0
         var semanticCalls = 0
