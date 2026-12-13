@@ -139,14 +139,14 @@ class MemoryMigrationTest {
 
             database.query(
                 "SELECT rowid FROM source_chunks_fts WHERE source_chunks_fts MATCH ?",
-                arrayOf("\\"prueba\\"*")
+                arrayOf("\"prueba\"*")
             ).use { cursor ->
                 assertTrue("El índice debe encontrar fragmentos de documentos", cursor.moveToFirst())
             }
             database.execSQL("DELETE FROM source_chunks WHERE id = ?", arrayOf("migration-chunk"))
             database.query(
                 "SELECT rowid FROM source_chunks_fts WHERE source_chunks_fts MATCH ?",
-                arrayOf("\\"prueba\\"*")
+                arrayOf("\"prueba\"*")
             ).use { cursor ->
                 assertTrue("El índice debe retirar fragmentos eliminados", !cursor.moveToFirst())
             }
