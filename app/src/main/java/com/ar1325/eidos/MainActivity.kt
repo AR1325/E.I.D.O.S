@@ -17,7 +17,10 @@ class MainActivity : ComponentActivity() {
                     knowledgeRepository = app.memoryKnowledgeRepository,
                     sourceRepository = app.sourceRepository,
                     learningProposalRepository = app.learningProposalRepository,
-                    retrievalRepository = app.retrievalRepository
+                    retrievalRepository = app.retrievalRepository,
+                    localEmbeddingModelInstaller = app.localEmbeddingModelInstaller,
+                    createSemanticIndexingService = app::createSemanticIndexingService,
+                    createHybridRetrievalRepository = app::createHybridRetrievalRepository
                 )
             }
         }

@@ -1,5 +1,7 @@
 package com.ar1325.eidos.ui
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -32,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import com.ar1325.eidos.ui.theme.EidosPalette
 import com.ar1325.eidos.ui.identity.EidosMark
 import com.ar1325.eidos.ui.identity.EidosNetworkField
@@ -46,6 +50,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ar1325.eidos.data.MemoryKnowledgeRepository
+import com.ar1325.eidos.data.AndroidLocalEmbeddingModelInstaller
+import com.ar1325.eidos.data.EmbeddingIndexingService
+import com.ar1325.eidos.data.EmbeddingIndexProgress
+import com.ar1325.eidos.data.EmbeddingModelCatalog
+import com.ar1325.eidos.data.HybridRetrievalRepository
+import com.ar1325.eidos.data.HybridRetrievalResult
+import com.ar1325.eidos.data.LocalModelAssetVerification
 import com.ar1325.eidos.data.RetrievalRepository
 import com.ar1325.eidos.data.RetrievalResult
 import com.ar1325.eidos.data.MemoryRepository
@@ -63,6 +74,8 @@ import com.ar1325.eidos.data.local.MemoryRevisionEntity
 import com.ar1325.eidos.data.local.MemoryTypes
 import com.ar1325.eidos.data.local.SourceChunkEntity
 import com.ar1325.eidos.data.local.SourceEntity
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import java.text.DateFormat
@@ -74,7 +87,10 @@ fun EidosApp(
     knowledgeRepository: MemoryKnowledgeRepository,
     sourceRepository: SourceRepository,
     learningProposalRepository: LearningProposalRepository,
-    retrievalRepository: RetrievalRepository
+    retrievalRepository: RetrievalRepository,
+    localEmbeddingModelInstaller: AndroidLocalEmbeddingModelInstaller,
+    createSemanticIndexingService: () -> EmbeddingIndexingService,
+    createHybridRetrievalRepository: () -> HybridRetrievalRepository
 ) {
     var query by remember { mutableStateOf("") }
     var batchCaptureVisible by remember { mutableStateOf(false) }
@@ -97,6 +113,8 @@ fun EidosApp(
     var retrievalLoading by remember { mutableStateOf(false) }
     var retrievalResult by remember { mutableStateOf<RetrievalResult?>(null) }
     var retrievalError by remember { mutableStateOf<String?>(null) }
+    var hybridModeEnabled by remember { mutableStateOf(false) }
+    var hybridRetrievalResult by remember { mutableStateOf<HybridRetrievalResult?>(null) }
 
     val revisionsFlow = remember(editingMemory?.id) {
         editingMemory?.let { repository.observeRevisions(it.id) }
@@ -138,7 +156,34 @@ fun EidosApp(
     var sourceImporting by remember { mutableStateOf(false) }
     var sourceStatusMessage by remember { mutableStateOf<String?>(null) }
     var sourceErrorMessage by remember { mutableStateOf<String?>(null) }
+    var localModelVerification by remember { mutableStateOf<LocalModelAssetVerification?>(null) }
+    var localModelImporting by remember { mutableStateOf(false) }
+    var localModelMessage by remember { mutableStateOf<String?>(null) }
+    var localModelError by remember { mutableStateOf<String?>(null) }
+    var localModelTesting by remember { mutableStateOf(false) }
+    var localModelTestMessage by remember { mutableStateOf<String?>(null) }
+    var localModelTestError by remember { mutableStateOf<String?>(null) }
+    var localModelIndexing by remember { mutableStateOf(false) }
+    var localModelIndexProgress by remember { mutableStateOf<EmbeddingIndexProgress?>(null) }
+    var localModelIndexJob by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    fun openModelAssetDownload(url: String, assetLabel: String) {
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            localModelError = null
+            localModelMessage = "Se abrió el navegador para descargar $assetLabel. Al terminar, vuelve aquí y selecciónalo."
+        } catch (error: Exception) {
+            localModelError = error.message ?: "No se pudo abrir el navegador para $assetLabel."
+        }
+    }
+    LaunchedEffect(localEmbeddingModelInstaller) {
+        try {
+            localModelVerification = localEmbeddingModelInstaller.verify()
+        } catch (error: Exception) {
+            localModelError = error.message ?: "No se pudo comprobar el paquete local."
+        }
+    }
     val documentPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -158,6 +203,56 @@ fun EidosApp(
                     sourceErrorMessage = error.message ?: "No se pudo importar el documento."
                 } finally {
                     sourceImporting = false
+                }
+            }
+        }
+    }
+
+    val modelAssetPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                localModelImporting = true
+                localModelMessage = null
+                localModelError = null
+                try {
+                    localModelVerification = localEmbeddingModelInstaller.installModel(uri.toString())
+                    localModelMessage = if (localModelVerification?.isReady == true) {
+                        "Modelo ONNX verificado y guardado en almacenamiento privado."
+                    } else {
+                        "Modelo recibido. Todavía falta el tokenizer."
+                    }
+                } catch (error: Exception) {
+                    localModelError = error.message ?: "No se pudo instalar el modelo ONNX."
+                    localModelVerification = runCatching { localEmbeddingModelInstaller.verify() }.getOrNull()
+                } finally {
+                    localModelImporting = false
+                }
+            }
+        }
+    }
+
+    val tokenizerAssetPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                localModelImporting = true
+                localModelMessage = null
+                localModelError = null
+                try {
+                    localModelVerification = localEmbeddingModelInstaller.installTokenizer(uri.toString())
+                    localModelMessage = if (localModelVerification?.isReady == true) {
+                        "Modelo y tokenizer verificados. El motor ya puede inicializarse localmente."
+                    } else {
+                        "Tokenizer recibido. Todavía falta el modelo ONNX."
+                    }
+                } catch (error: Exception) {
+                    localModelError = error.message ?: "No se pudo instalar el tokenizer."
+                    localModelVerification = runCatching { localEmbeddingModelInstaller.verify() }.getOrNull()
+                } finally {
+                    localModelImporting = false
                 }
             }
         }
@@ -368,6 +463,89 @@ fun EidosApp(
                             selectedSource = source
                             sourceEvidenceMessage = null
                             sourceEvidenceError = null
+                        },
+                        modelVerification = localModelVerification,
+                        modelImporting = localModelImporting,
+                        isIndexing = localModelIndexing,
+                        indexProgress = localModelIndexProgress,
+                        onStartIndexing = {
+                            if (localModelVerification?.isReady == true && !localModelIndexing && !localModelTesting) {
+                                localModelIndexing = true
+                                localModelIndexProgress = null
+                                localModelMessage = null
+                                localModelError = null
+                                val job = scope.launch {
+                                    var service: EmbeddingIndexingService? = null
+                                    try {
+                                        service = createSemanticIndexingService()
+                                        val completed = service.indexAll(batchSize = 16) { progress ->
+                                            localModelIndexProgress = progress
+                                        }
+                                        localModelMessage = "Indexación completada: " + completed.memoriesIndexed + " recuerdos y " + completed.sourceChunksIndexed + " fragmentos vectorizados."
+                                    } catch (cancelled: CancellationException) {
+                                        localModelMessage = "Indexación cancelada. Se conservaron los lotes ya guardados."
+                                        throw cancelled
+                                    } catch (error: Exception) {
+                                        localModelError = error.message ?: "No se pudo completar el indexado local."
+                                    } finally {
+                                        try {
+                                            service?.unload()
+                                        } catch (_: Exception) {
+                                            // The provider releases native memory on its own cancellation-safe path.
+                                        }
+                                        localModelIndexing = false
+                                        localModelIndexJob = null
+                                    }
+                                }
+                                localModelIndexJob = job
+                            }
+                        },
+                        onCancelIndexing = { localModelIndexJob?.cancel() },
+                        modelMessage = localModelMessage,
+                        modelError = localModelError,
+                        modelTesting = localModelTesting,
+                        modelTestMessage = localModelTestMessage,
+                        modelTestError = localModelTestError,
+                        onTestModel = {
+                            if (localModelVerification?.isReady == true && !localModelTesting && !localModelIndexing) {
+                                localModelTesting = true
+                                localModelTestMessage = null
+                                localModelTestError = null
+                                scope.launch {
+                                    var indexingService: EmbeddingIndexingService? = null
+                                    val startNanos = System.nanoTime()
+                                    try {
+                                        val service = createSemanticIndexingService()
+                                        indexingService = service
+                                        val vector = service.embedQuery("Prueba local del motor semántico EIDOS")
+                                        val elapsedMillis = (System.nanoTime() - startNanos) / 1_000_000L
+                                        localModelTestMessage = "Inferencia CPU completada: " + vector.size + " dimensiones · " + elapsedMillis + " ms en la primera consulta."
+                                    } catch (error: Exception) {
+                                        localModelTestError = error.message ?: "No se pudo ejecutar el motor semántico local."
+                                    } finally {
+                                        try {
+                                            indexingService?.unload()
+                                        } catch (_: Exception) {
+                                            // The smoke-test result is already captured; release failure is shown on the next provider creation.
+                                        }
+                                        localModelTesting = false
+                                    }
+                                }
+                            }
+                        },
+                        onChooseModel = { modelAssetPicker.launch(arrayOf("application/octet-stream", "application/x-onnx", "*/*")) },
+                        onChooseTokenizer = { tokenizerAssetPicker.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                        onDownloadModel = {
+                            openModelAssetDownload(
+                                EmbeddingModelCatalog.MULTILINGUAL_E5_SMALL_MODEL_URL,
+                                "modelo ONNX multilingual-e5-small"
+                            )
+                        },
+                        onDownloadTokenizer = {
+                            openModelAssetDownload(
+                                EmbeddingModelCatalog.MULTILINGUAL_E5_SMALL_TOKENIZER_URL,
+                                "tokenizer multilingual-e5-small"
+                            )
                         }
                     )
                     EidosDestination.LEARNING -> EidosLearningScreen(
@@ -393,10 +571,20 @@ fun EidosApp(
                         onQueryChange = { value ->
                             retrievalQuery = value
                             retrievalResult = null
+                            hybridRetrievalResult = null
                             retrievalError = null
                         },
                         isSearching = retrievalLoading,
                         result = retrievalResult,
+                        hybridResult = hybridRetrievalResult,
+                        hybridModeEnabled = hybridModeEnabled,
+                        hybridAvailable = localModelVerification?.isReady == true,
+                        onToggleHybridMode = {
+                            hybridModeEnabled = !hybridModeEnabled
+                            retrievalResult = null
+                            hybridRetrievalResult = null
+                            retrievalError = null
+                        },
                         errorMessage = retrievalError,
                         onSearch = {
                             val requestedQuery = retrievalQuery.trim()
@@ -404,11 +592,24 @@ fun EidosApp(
                                 scope.launch {
                                     retrievalLoading = true
                                     retrievalError = null
+                                    retrievalResult = null
+                                    hybridRetrievalResult = null
+                                    var hybridRepository: HybridRetrievalRepository? = null
                                     try {
-                                        retrievalResult = retrievalRepository.search(requestedQuery)
+                                        if (hybridModeEnabled) {
+                                            hybridRepository = createHybridRetrievalRepository()
+                                            hybridRetrievalResult = hybridRepository.search(requestedQuery)
+                                        } else {
+                                            retrievalResult = retrievalRepository.search(requestedQuery)
+                                        }
                                     } catch (error: Exception) {
                                         retrievalError = error.message ?: "No se pudo buscar en la memoria local."
                                     } finally {
+                                        try {
+                                            hybridRepository?.unload()
+                                        } catch (_: Exception) {
+                                            // The next query starts with a fresh provider if native release fails.
+                                        }
                                         retrievalLoading = false
                                     }
                                 }

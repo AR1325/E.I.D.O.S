@@ -42,6 +42,10 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.dp
 import com.ar1325.eidos.data.RetrievalResult
+import com.ar1325.eidos.data.HybridRetrievalResult
+import com.ar1325.eidos.data.HybridRetrievalCandidate
+import com.ar1325.eidos.data.LocalModelAssetVerification
+import com.ar1325.eidos.data.EmbeddingIndexProgress
 import com.ar1325.eidos.data.local.LearningProposalEntity
 import com.ar1325.eidos.data.local.MemoryEntity
 import com.ar1325.eidos.data.local.MemoryRelationshipEntity
@@ -372,13 +376,124 @@ internal fun EidosSourcesScreen(
     sources: List<SourceEntity>,
     importing: Boolean,
     onImport: () -> Unit,
-    onOpenSource: (SourceEntity) -> Unit
+    onOpenSource: (SourceEntity) -> Unit,
+    modelVerification: LocalModelAssetVerification?,
+    modelImporting: Boolean,
+    isIndexing: Boolean,
+    indexProgress: EmbeddingIndexProgress?,
+    onStartIndexing: () -> Unit,
+    onCancelIndexing: () -> Unit,
+    modelMessage: String?,
+    modelError: String?,
+    modelTesting: Boolean,
+    modelTestMessage: String?,
+    modelTestError: String?,
+    onTestModel: () -> Unit,
+    onChooseModel: () -> Unit,
+    onChooseTokenizer: () -> Unit,
+    onDownloadModel: () -> Unit,
+    onDownloadTokenizer: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("BIBLIOTECA DE FUENTES", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
         Text("Documentos que alimentan tu memoria.", style = MaterialTheme.typography.titleMedium)
         Button(onClick = onImport, enabled = !importing) {
             Text(if (importing) "Importando…" else "Importar documento")
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("MOTOR SEMÁNTICO LOCAL", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                Text("Modelo y tokenizer instalados en el almacenamiento privado de EIDOS.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    when {
+                        modelVerification?.isReady == true -> "Paquete verificado · listo para inicializar"
+                        modelVerification == null -> "Comprobando archivos locales…"
+                        else -> "Faltan archivos o alguno no coincide con su hash."
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (modelVerification?.isReady == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (modelVerification != null && !modelVerification.isReady) {
+                    val missing = modelVerification.missingFiles
+                    val mismatched = modelVerification.checksumMismatches
+                    Text(
+                        buildString {
+                            if (missing.isNotEmpty()) append("Faltan: " + missing.joinToString() + ". ")
+                            if (mismatched.isNotEmpty()) append("Hash incorrecto: " + mismatched.joinToString() + ".")
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text("DESCARGA OFICIAL · ARCHIVOS FIJADOS POR REVISIÓN", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onDownloadModel, enabled = !modelImporting && !isIndexing) {
+                        Text("Descargar ONNX · 118 MB")
+                    }
+                    OutlinedButton(onClick = onDownloadTokenizer, enabled = !modelImporting && !isIndexing) {
+                        Text("Tokenizer · 17 MB")
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onChooseModel, enabled = !modelImporting && !isIndexing) {
+                        Text("Seleccionar ONNX")
+                    }
+                    OutlinedButton(onClick = onChooseTokenizer, enabled = !modelImporting && !isIndexing) {
+                        Text("Seleccionar tokenizer")
+                    }
+                }
+                if (modelVerification?.isReady == true && !isIndexing) {
+                    Button(onClick = onStartIndexing, enabled = !modelImporting && !modelTesting) {
+                        Text("Indexar recuerdos y documentos")
+                    }
+                }
+                if (isIndexing) {
+                    val progress = indexProgress
+                    Text("Indexando en lotes pequeños…", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                    if (progress != null) {
+                        Text(
+                            progress.memoriesIndexed.toString() + "/" + progress.memoriesTotal + " recuerdos · " +
+                                progress.sourceChunksIndexed + "/" + progress.sourceChunksTotal + " fragmentos de documentos",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            progress.totalProcessed.toString() + "/" + progress.totalItems + " elementos procesados",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                    OutlinedButton(onClick = onCancelIndexing) { Text("Cancelar indexado") }
+                }
+                if (modelImporting) {
+                    Text("Verificando e instalando archivo…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                }
+                if (!modelMessage.isNullOrBlank()) {
+                    Text(modelMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
+                if (!modelError.isNullOrBlank()) {
+                    Text(modelError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+                if (modelVerification?.isReady == true) {
+                    OutlinedButton(onClick = onTestModel, enabled = !modelImporting && !modelTesting && !isIndexing) {
+                        Text(if (modelTesting) "Probando motor CPU…" else "Probar motor CPU")
+                    }
+                }
+                if (!modelTestMessage.isNullOrBlank()) {
+                    Text(modelTestMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
+                if (!modelTestError.isNullOrBlank()) {
+                    Text(modelTestError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+                Text(
+                    "Las descargas se abren en el navegador del sistema desde la revisión oficial fijada. Al terminar, vuelve aquí, selecciona cada archivo desde Descargas y EIDOS verificará su SHA-256 antes de copiarlo al almacenamiento privado. La app no descarga archivos ni solicita permiso de Internet.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
         if (sources.isEmpty()) {
             Text("Todavía no has importado fuentes.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -450,6 +565,10 @@ internal fun EidosConversationScreen(
     onQueryChange: (String) -> Unit,
     isSearching: Boolean,
     result: RetrievalResult?,
+    hybridResult: HybridRetrievalResult?,
+    hybridModeEnabled: Boolean,
+    hybridAvailable: Boolean,
+    onToggleHybridMode: () -> Unit,
     errorMessage: String?,
     onSearch: () -> Unit,
     onOpenMemory: (MemoryEntity) -> Unit,
@@ -478,15 +597,127 @@ internal fun EidosConversationScreen(
         ) {
             Text(if (isSearching) "Buscando…" else "Buscar contexto")
         }
+        if (hybridAvailable) {
+            OutlinedButton(onClick = onToggleHybridMode, enabled = !isSearching) {
+                Text(if (hybridModeEnabled) "Desactivar búsqueda híbrida" else "Probar búsqueda híbrida local")
+            }
+        }
         Text(
-            "La búsqueda combina texto indexado, evidencia documental y conexiones registradas. Todavía no genera respuestas ni recupera sinónimos por significado.",
+            if (hybridModeEnabled) {
+                "Modo experimental: combina coincidencias FTS y embeddings locales mediante fusión de rankings. Conserva la evidencia y las fuentes; no genera respuestas."
+            } else {
+                "La búsqueda combina texto indexado, evidencia documental y conexiones registradas. Todavía no recupera sinónimos por significado."
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         if (!errorMessage.isNullOrBlank()) {
             Text(errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
-        if (result != null) {
+        if (hybridResult != null) {
+            Text(
+                hybridResult.hits.size.toString() + " resultados fusionados · " +
+                    hybridResult.sourceLinkedMemories.size + " evidencias · " +
+                    hybridResult.relatedMemories.size + " conexiones",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary
+            )
+            if (hybridResult.isEmpty) {
+                Text("No encontramos coincidencias lexicales ni semánticas en el índice local.")
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    item {
+                        Text("RESULTADOS HÍBRIDOS · RRF", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                    }
+                    items(hybridResult.hits, key = { it.candidate.stableKey }) { hit ->
+                        when (val candidate = hit.candidate) {
+                            is HybridRetrievalCandidate.MemoryHit -> {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth().clickable { onOpenMemory(candidate.memory) },
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                ) {
+                                    Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Text(candidate.memory.title, style = MaterialTheme.typography.titleSmall)
+                                        Text(candidate.memory.content, style = MaterialTheme.typography.bodySmall, maxLines = 4, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(
+                                            candidate.memory.memoryType.replace('_', ' ').uppercase() + " · " + candidate.memory.epistemicStatus.uppercase(),
+                                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary
+                                        )
+                                        Text(
+                                            "RRF " + "%.4f".format(hit.fusedScore) +
+                                                " · " + (hit.lexicalRank?.let { "FTS #$it" } ?: "sin FTS") +
+                                                " · " + (hit.semanticRank?.let { "SEM #$it" } ?: "sin SEM") +
+                                                " · cos " + (hit.cosineSimilarity?.let { "%.3f".format(it) } ?: "—"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
+                                    }
+                                }
+                            }
+                            is HybridRetrievalCandidate.SourceHit -> {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth().clickable { onOpenSource(candidate.source.chunk.sourceId) },
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                ) {
+                                    Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Text(candidate.source.sourceName, style = MaterialTheme.typography.titleSmall)
+                                        Text(
+                                            "FRAGMENTO " + (candidate.source.chunk.chunkIndex + 1) + " · CARACTERES " +
+                                                candidate.source.chunk.charStart + "–" + candidate.source.chunk.charEnd,
+                                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary
+                                        )
+                                        Text(candidate.source.chunk.content, style = MaterialTheme.typography.bodySmall, maxLines = 5)
+                                        Text(
+                                            "RRF " + "%.4f".format(hit.fusedScore) +
+                                                " · " + (hit.lexicalRank?.let { "FTS #$it" } ?: "sin FTS") +
+                                                " · " + (hit.semanticRank?.let { "SEM #$it" } ?: "sin SEM") +
+                                                " · cos " + (hit.cosineSimilarity?.let { "%.3f".format(it) } ?: "—"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
+                                        Text("Abrir fuente", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (hybridResult.sourceLinkedMemories.isNotEmpty()) {
+                        item { Text("RECUERDOS RESPALDADOS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary) }
+                        items(hybridResult.sourceLinkedMemories, key = { "hybrid-evidence-" + it.id }) { memory ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth().clickable { onOpenMemory(memory) },
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                            ) { Column(Modifier.padding(12.dp)) { Text(memory.title, style = MaterialTheme.typography.titleSmall) } }
+                        }
+                    }
+                    if (hybridResult.relatedMemories.isNotEmpty()) {
+                        item { Text("CONTEXTO DEL GRAFO", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary) }
+                        items(hybridResult.relatedMemories, key = { "hybrid-related-" + it.id }) { memory ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth().clickable { onOpenMemory(memory) },
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                            ) { Column(Modifier.padding(12.dp)) { Text(memory.title, style = MaterialTheme.typography.titleSmall) } }
+                        }
+                    }
+                    if (hybridResult.relationships.isNotEmpty()) {
+                        item { Text("RELACIONES REGISTRADAS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary) }
+                        items(hybridResult.relationships, key = { "hybrid-edge-" + it.id }) { relationship ->
+                            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(
+                                        relationship.relationshipType.replace('_', ' ').lowercase() + " · " + relationship.status.uppercase(),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (result != null) {
             Text(
                 result.memoryMatches.size.toString() + " recuerdos · " +
                     result.sourceMatches.size + " fragmentos · " +

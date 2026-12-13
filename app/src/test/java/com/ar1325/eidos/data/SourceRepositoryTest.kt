@@ -85,6 +85,13 @@ class SourceRepositoryTest {
 
     private class FakeSourceChunkDao : SourceChunkDao {
         val items = MutableStateFlow<List<SourceChunkEntity>>(emptyList())
+        override suspend fun findById(id: String): SourceChunkEntity? =
+            items.value.firstOrNull { it.id == id }
+        override suspend fun findByIds(ids: List<String>): List<SourceChunkEntity> =
+            items.value.filter { it.id in ids }
+        override suspend fun countReadyForEmbedding(): Int = items.value.size
+        override suspend fun pageReadyForEmbedding(limit: Int, afterId: String): List<SourceChunkEntity> =
+            items.value.filter { it.id > afterId }.sortedBy { it.id }.take(limit)
         override fun observeChunks(sourceId: String): Flow<List<SourceChunkEntity>> =
             items.asStateFlow()
         override suspend fun insertAll(chunks: List<SourceChunkEntity>) {

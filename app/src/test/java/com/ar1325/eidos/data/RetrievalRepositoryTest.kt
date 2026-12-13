@@ -134,6 +134,9 @@ class RetrievalRepositoryTest {
             return sourceMatches
         }
 
+        override suspend fun findSourceChunks(chunkIds: List<String>): List<SourceChunkSearchRow> =
+            sourceMatches.filter { it.chunk.id in chunkIds }
+
         override suspend fun findRelationships(memoryIds: List<Long>): List<MemoryRelationshipEntity> {
             requestedRelationshipMemoryIds = memoryIds
             return relationships.filter {

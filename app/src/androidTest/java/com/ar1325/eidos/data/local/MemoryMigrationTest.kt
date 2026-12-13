@@ -37,7 +37,8 @@ class MemoryMigrationTest {
                 EidosDatabase.MIGRATION_3_4,
                 EidosDatabase.MIGRATION_4_5,
                 EidosDatabase.MIGRATION_5_6,
-                EidosDatabase.MIGRATION_6_7
+                EidosDatabase.MIGRATION_6_7,
+                EidosDatabase.MIGRATION_7_8
             )
             .allowMainThreadQueries()
             .build()
@@ -133,6 +134,42 @@ class MemoryMigrationTest {
                     )
                 )
             )
+            database.sourceChunkEmbeddingDao().upsert(
+                SourceChunkEmbeddingEntity(
+                    chunkId = "migration-chunk",
+                    modelId = "intfloat/multilingual-e5-small",
+                    modelRevision = "test-revision",
+                    dimension = 384,
+                    vectorData = ByteArray(384 * 4),
+                    contentHash = "chunk-hash",
+                    embeddedAt = 310L
+                )
+            )
+            database.memoryEmbeddingDao().upsert(
+                MemoryEmbeddingEntity(
+                    memoryId = 7L,
+                    modelId = "intfloat/multilingual-e5-small",
+                    modelRevision = "test-revision",
+                    dimension = 384,
+                    vectorData = ByteArray(384 * 4),
+                    contentHash = "memory-hash",
+                    embeddedAt = 310L
+                )
+            )
+            assertNotNull(
+                database.memoryEmbeddingDao().find(
+                    memoryId = 7L,
+                    modelId = "intfloat/multilingual-e5-small",
+                    modelRevision = "test-revision"
+                )
+            )
+            assertNotNull(
+                database.sourceChunkEmbeddingDao().find(
+                    chunkId = "migration-chunk",
+                    modelId = "intfloat/multilingual-e5-small",
+                    modelRevision = "test-revision"
+                )
+            )
             val chunks = database.sourceChunkDao().observeChunks(source.id).first()
             assertEquals(1, chunks.size)
             assertEquals("Texto de prueba", chunks.single().content)
@@ -163,6 +200,14 @@ class MemoryMigrationTest {
             assertEquals(listOf(7L), retrieval.sourceLinkedMemories.map { it.id })
 
             assertEquals(1, database.sourceChunkDao().deleteById("migration-chunk"))
+            assertEquals(
+                null,
+                database.sourceChunkEmbeddingDao().find(
+                    chunkId = "migration-chunk",
+                    modelId = "intfloat/multilingual-e5-small",
+                    modelRevision = "test-revision"
+                )
+            )
             database.query(
                 "SELECT rowid FROM source_chunks_fts WHERE source_chunks_fts MATCH ?",
                 arrayOf("\"prueba\"*")
@@ -232,6 +277,83 @@ class MemoryMigrationTest {
                 !proposalRepository.review(
                     id = repositoryProposalId,
                     decision = ProposalStatuses.ACCEPTED
+                )
+            )
+            val memoryBeforeEdit = database.memoryDao().findById(7L)!!
+            database.memoryDao().update(memoryBeforeEdit.copy(content = "Cambió después del embedding"))
+            assertEquals(
+                null,
+                database.memoryEmbeddingDao().find(
+                    memoryId = 7L,
+                    modelId = "intfloat/multilingual-e5-small",
+                    modelRevision = "test-revision"
+                )
+            )
+            database.sourceChunkDao().insertAll(
+                listOf(
+                    SourceChunkEntity(
+                        id = "migration-chunk-update",
+                        sourceId = source.id,
+                        chunkIndex = 1,
+                        content = "Fragmento original",
+                        charStart = 16,
+                        charEnd = 34,
+                        createdAt = 360L
+                    )
+                )
+            )
+            database.sourceChunkEmbeddingDao().upsert(
+                SourceChunkEmbeddingEntity(
+                    chunkId = "migration-chunk-update",
+                    modelId = "intfloat/multilingual-e5-small",
+                    modelRevision = "test-revision",
+                    dimension = 384,
+                    vectorData = ByteArray(384 * 4),
+                    contentHash = "fragment-hash",
+                    embeddedAt = 370L
+                )
+            )
+            database.memoryEmbeddingDao().upsert(
+                MemoryEmbeddingEntity(
+                    memoryId = 7L,
+                    modelId = "intfloat/multilingual-e5-small",
+                    modelRevision = "sensitive-trigger-test",
+                    dimension = 384,
+                    vectorData = ByteArray(384 * 4),
+                    contentHash = "sensitive-trigger-hash",
+                    embeddedAt = 375L
+                )
+            )
+            val memoryBeforeSensitive = database.memoryDao().findById(7L)!!
+            database.memoryDao().update(memoryBeforeSensitive.copy(sensitive = true))
+            assertEquals(
+                null,
+                database.memoryEmbeddingDao().find(
+                    memoryId = 7L,
+                    modelId = "intfloat/multilingual-e5-small",
+                    modelRevision = "sensitive-trigger-test"
+                )
+            )
+            database.memoryDao().update(memoryBeforeSensitive.copy(sensitive = false))
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE source_chunks SET content = ? WHERE id = ?",
+                arrayOf("Fragmento actualizado", "migration-chunk-update")
+            )
+            assertEquals(
+                null,
+                database.sourceChunkEmbeddingDao().find(
+                    chunkId = "migration-chunk-update",
+                    modelId = "intfloat/multilingual-e5-small",
+                    modelRevision = "test-revision"
+                )
+            )
+            database.memoryDao().delete(memoryBeforeEdit)
+            assertEquals(
+                null,
+                database.memoryEmbeddingDao().find(
+                    memoryId = 7L,
+                    modelId = "intfloat/multilingual-e5-small",
+                    modelRevision = "test-revision"
                 )
             )
         } finally {

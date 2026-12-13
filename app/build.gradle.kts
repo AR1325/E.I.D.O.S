@@ -18,9 +18,13 @@ android {
         applicationId = "com.ar1325.eidos"
         minSdk = 26
         targetSdk = 37
-        versionCode = 8
-        versionName = "0.4.0-alpha08"
+        versionCode = 9
+        versionName = "0.5.0-alpha09"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk {
+            // Keep the A55 arm64 build and the x86_64 CI emulator; omit unused 32-bit ABIs.
+            abiFilters += listOf("arm64-v8a", "x86_64")
+        }
     }
 
     buildFeatures {
@@ -53,6 +57,8 @@ dependencies {
 
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
+    implementation(libs.onnxruntime.android)
+    implementation(libs.skainet.frontend.text.android)
     ksp(libs.androidx.room.compiler)
 
     testImplementation(libs.junit)

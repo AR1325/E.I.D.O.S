@@ -18,6 +18,15 @@ interface MemoryDao {
     @Query("SELECT * FROM memories WHERE id = :id AND deletedAt IS NULL LIMIT 1")
     suspend fun findById(id: Long): MemoryEntity?
 
+    @Query("SELECT * FROM memories WHERE id IN (:ids) AND deletedAt IS NULL")
+    suspend fun findByIds(ids: List<Long>): List<MemoryEntity>
+
+    @Query("SELECT COUNT(*) FROM memories WHERE deletedAt IS NULL AND sensitive = 0")
+    suspend fun countForEmbedding(): Int
+
+    @Query("SELECT * FROM memories WHERE deletedAt IS NULL AND sensitive = 0 AND id > :afterId ORDER BY id LIMIT :limit")
+    suspend fun pageForEmbedding(limit: Int, afterId: Long): List<MemoryEntity>
+
     @Insert
     suspend fun insert(memory: MemoryEntity): Long
 
@@ -45,6 +54,25 @@ interface SourceDao {
 
 @Dao
 interface SourceChunkDao {
+    @Query("SELECT * FROM source_chunks WHERE id = :id LIMIT 1")
+    suspend fun findById(id: String): SourceChunkEntity?
+
+    @Query("SELECT * FROM source_chunks WHERE id IN (:ids)")
+    suspend fun findByIds(ids: List<String>): List<SourceChunkEntity>
+
+    @Query(
+        "SELECT COUNT(*) FROM source_chunks INNER JOIN sources ON sources.id = source_chunks.sourceId " +
+            "WHERE sources.ingestionStatus = 'ready'"
+    )
+    suspend fun countReadyForEmbedding(): Int
+
+    @Query(
+        "SELECT source_chunks.* FROM source_chunks INNER JOIN sources ON sources.id = source_chunks.sourceId " +
+            "WHERE sources.ingestionStatus = 'ready' AND source_chunks.id > :afterId " +
+            "ORDER BY source_chunks.id LIMIT :limit"
+    )
+    suspend fun pageReadyForEmbedding(limit: Int, afterId: String): List<SourceChunkEntity>
+
     @Query("SELECT * FROM source_chunks WHERE sourceId = :sourceId ORDER BY chunkIndex ASC")
     fun observeChunks(sourceId: String): Flow<List<SourceChunkEntity>>
 
