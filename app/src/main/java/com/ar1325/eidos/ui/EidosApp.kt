@@ -963,7 +963,7 @@ private fun LearningProposalsDialog(
         text = {
             Column(modifier = Modifier.heightIn(max = 480.dp)) {
                 Text(
-                    "EIDOS no incorpora estos hallazgos por su cuenta. Revisa cada propuesta.",
+                    "EIDOS no incorpora estos hallazgos por su cuenta. Aprobar, rechazar o corregir registra tu revisión; no reescribe recuerdos automáticamente.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1018,7 +1018,7 @@ private fun LearningProposalsDialog(
                                     } else {
                                         Row {
                                             TextButton(onClick = { onAccept(proposal) }) {
-                                                Text("Aceptar")
+                                                Text("Registrar aprobación")
                                             }
                                             TextButton(onClick = { onReject(proposal) }) {
                                                 Text("Rechazar")

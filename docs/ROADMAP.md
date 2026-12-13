@@ -45,7 +45,7 @@ Las fases distinguen código presente, pruebas automatizadas y validación real 
 - [x] Persistencia de LearningProposal con aceptación, rechazo y corrección revisables.
 - [ ] Conceptos y entidades normalizados.
 - [ ] Afirmaciones separadas de recuerdos y evidencia.
-- [ ] Aplicar propuestas aceptadas como cambios explícitos y versionados.
+- [ ] Aplicar propuestas aceptadas como cambios explícitos y versionados; hoy la aceptación solo registra la revisión.
 - [ ] Restauración de revisiones desde la interfaz.
 - [ ] Tiempo válido editable y consultas temporales.
 
@@ -86,6 +86,7 @@ Las fases distinguen código presente, pruebas automatizadas y validación real 
 ## Fase 7: experiencia cognitiva
 - [x] Explorador de relaciones reales.
 - [x] Límite de nodos dibujados en el canvas para proteger el rendimiento.
+- [ ] Paginación Room de recuerdos y fuentes, y carga de vecindarios bajo demanda para espacios grandes.
 - [ ] Grafo espacial escalable, filtrable y navegable a gran escala.
 - [ ] Proyectos, experiencias y línea temporal.
 - [ ] Contradicciones y relaciones conflictivas.

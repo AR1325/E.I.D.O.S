@@ -191,3 +191,8 @@ Preserve the full output with the device model, Android build, app commit, and b
 - The graph canvas draws a bounded recent subset while retaining the complete list.
 
 These behaviours have automated unit/instrumentation coverage added in the current branch. CI and physical A55 validation must still pass before making production or performance claims.
+
+
+## Remaining UI-scale boundary
+
+The graph canvas draws a bounded subset of 80 recent non-sensitive memories and lazily renders list rows. The current repository observation still materializes the complete memory collection in memory; database-level paging and graph-neighborhood loading remain future work for very large workspaces. The canvas cap is not an end-to-end claim that all UI memory use is bounded.

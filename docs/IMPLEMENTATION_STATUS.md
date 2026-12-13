@@ -15,7 +15,7 @@
 - Captura, edición, búsqueda y eliminación de recuerdos.
 - Tipos, estados epistémicos, UUID estable, procedencia, marcas temporales e historial de revisiones.
 - Clasificación sensible de recuerdos con exclusión de FTS y embeddings.
-- Relaciones tipadas y propuestas con revisión explícita.
+- Relaciones tipadas y propuestas con revisión explícita. La aceptación/rechazo registra el veredicto, pero todavía no aplica automáticamente cambios al recuerdo asociado.
 - Importación de documentos UTF-8 al almacenamiento privado, hash SHA-256, deduplicación y fragmentación con offsets.
 - Clasificación sensible de fuentes; los documentos clasificados quedan excluidos de FTS y embeddings, y no pueden generar nuevos excerpts de evidencia.
 - Eliminación de fuentes con purga de evidencias, fragmentos, embeddings y el original privado.

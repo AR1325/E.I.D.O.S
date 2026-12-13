@@ -553,6 +553,11 @@ internal fun EidosLearningScreen(
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("APRENDIZAJE ASISTIDO", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
         Text("EIDOS propone. Tú decides.", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Aprobar o rechazar registra tu revisión; todavía no modifica automáticamente los recuerdos. La aplicación versionada de propuestas llegará en una fase posterior.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         if (proposals.isEmpty()) {
             Text("No hay propuestas pendientes.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
@@ -568,7 +573,7 @@ internal fun EidosLearningScreen(
                             Text(proposal.rationale, style = MaterialTheme.typography.bodySmall)
                             Text("Evidencia: " + proposal.evidenceSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = { onAccept(proposal) }) { Text("Aceptar") }
+                                Button(onClick = { onAccept(proposal) }) { Text("Registrar aprobación") }
                                 OutlinedButton(onClick = { onReject(proposal) }) { Text("Rechazar") }
                             }
                         }
