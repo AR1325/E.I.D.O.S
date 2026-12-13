@@ -47,8 +47,11 @@ class HybridRetrievalRepository(
     private val modelId: String,
     private val modelRevision: String,
     private val semanticCandidates: SemanticEmbeddingCandidates,
-    private val dao: RetrievalDao
+    private val dao: RetrievalDao,
+    private val unloadModel: suspend () -> Unit = {}
 ) {
+    suspend fun unload() = unloadModel()
+
     suspend fun search(query: String, limit: Int = 12): HybridRetrievalResult {
         val cleanQuery = query.trim()
         require(limit in 1..MAX_LIMIT) { "El límite de resultados debe estar entre 1 y $MAX_LIMIT." }

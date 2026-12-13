@@ -10,6 +10,7 @@ import com.ar1325.eidos.data.AndroidSourceStorage
 import com.ar1325.eidos.data.MemoryRepository
 import com.ar1325.eidos.data.EmbeddingStore
 import com.ar1325.eidos.data.EmbeddingIndexingService
+import com.ar1325.eidos.data.HybridRetrievalRepository
 import com.ar1325.eidos.data.LocalEmbeddingRuntimeFactory
 import com.ar1325.eidos.data.AndroidLocalEmbeddingModelInstaller
 import com.ar1325.eidos.data.LocalEmbeddingProvider
@@ -60,6 +61,22 @@ class EidosApplication : Application() {
         )
     }
 
+
+    /** Builds an opt-in hybrid retriever; the caller owns and must unload its local session. */
+    fun createHybridRetrievalRepository(): HybridRetrievalRepository {
+        check(::database.isInitialized) { "La base de datos aún no está inicializada." }
+        val indexingService = createSemanticIndexingService()
+        val descriptor = EmbeddingModelCatalog.multilingualE5Small.descriptor
+        return HybridRetrievalRepository(
+            lexicalSearch = retrievalRepository::search,
+            embedQuery = indexingService::embedQuery,
+            modelId = descriptor.modelId,
+            modelRevision = descriptor.modelRevision,
+            semanticCandidates = embeddingStore,
+            dao = database.retrievalDao(),
+            unloadModel = indexingService::unload
+        )
+    }
     override fun onCreate() {
         super.onCreate()
         localEmbeddingModelInstaller = AndroidLocalEmbeddingModelInstaller(applicationContext)
