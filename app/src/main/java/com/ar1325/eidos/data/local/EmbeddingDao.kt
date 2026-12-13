@@ -26,6 +26,17 @@ interface MemoryEmbeddingDao {
     @Query("SELECT * FROM memory_embeddings WHERE modelId = :modelId AND modelRevision = :modelRevision")
     suspend fun findAllForModel(modelId: String, modelRevision: String): List<MemoryEmbeddingEntity>
 
+    @Query(
+        "SELECT * FROM memory_embeddings WHERE modelId = :modelId AND modelRevision = :modelRevision " +
+            "AND memoryId > :afterMemoryId ORDER BY memoryId LIMIT :limit"
+    )
+    suspend fun findPageForModel(
+        modelId: String,
+        modelRevision: String,
+        afterMemoryId: Long,
+        limit: Int
+    ): List<MemoryEmbeddingEntity>
+
     @Query("DELETE FROM memory_embeddings WHERE memoryId = :memoryId")
     suspend fun deleteForMemory(memoryId: Long): Int
 
@@ -53,6 +64,17 @@ interface SourceChunkEmbeddingDao {
 
     @Query("SELECT * FROM source_chunk_embeddings WHERE modelId = :modelId AND modelRevision = :modelRevision")
     suspend fun findAllForModel(modelId: String, modelRevision: String): List<SourceChunkEmbeddingEntity>
+
+    @Query(
+        "SELECT * FROM source_chunk_embeddings WHERE modelId = :modelId AND modelRevision = :modelRevision " +
+            "AND chunkId > :afterChunkId ORDER BY chunkId LIMIT :limit"
+    )
+    suspend fun findPageForModel(
+        modelId: String,
+        modelRevision: String,
+        afterChunkId: String,
+        limit: Int
+    ): List<SourceChunkEmbeddingEntity>
 
     @Query("DELETE FROM source_chunk_embeddings WHERE chunkId = :chunkId")
     suspend fun deleteForChunk(chunkId: String): Int
