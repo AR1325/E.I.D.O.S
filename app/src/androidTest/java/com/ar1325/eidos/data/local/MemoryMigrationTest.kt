@@ -289,7 +289,6 @@ class MemoryMigrationTest {
                     modelRevision = "test-revision"
                 )
             )
-            database.execSQL("UPDATE source_chunks SET content = ? WHERE id = ?", arrayOf("Fragmento editado", "migration-chunk-update"))
             database.sourceChunkDao().insertAll(
                 listOf(
                     SourceChunkEntity(
@@ -314,7 +313,10 @@ class MemoryMigrationTest {
                     embeddedAt = 370L
                 )
             )
-            database.execSQL("UPDATE source_chunks SET content = ? WHERE id = ?", arrayOf("Fragmento actualizado", "migration-chunk-update"))
+            database.openHelper.writableDatabase.execSQL(
+                "UPDATE source_chunks SET content = ? WHERE id = ?",
+                arrayOf("Fragmento actualizado", "migration-chunk-update")
+            )
             assertEquals(
                 null,
                 database.sourceChunkEmbeddingDao().find(
