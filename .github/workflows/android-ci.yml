@@ -61,6 +61,17 @@ jobs:
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb shell pm path com.ar1325.eidos
             adb shell monkey -p com.ar1325.eidos 1
+      - name: Upload Android test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eidos-test-diagnostics
+          path: |
+            app/build/reports/androidTests/connected/debug/**
+            app/build/outputs/androidTest-results/connected/debug/**
+            app/build/test-results/testDebugUnitTest/**
+          if-no-files-found: warn
+          retention-days: 14
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
