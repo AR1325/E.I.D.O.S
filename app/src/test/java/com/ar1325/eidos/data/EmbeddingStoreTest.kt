@@ -265,6 +265,16 @@ class EmbeddingStoreTest {
             items.firstOrNull { it.memoryId == memoryId && it.modelId == modelId && it.modelRevision == modelRevision }
         override suspend fun findAllForModel(modelId: String, modelRevision: String) =
             items.filter { it.modelId == modelId && it.modelRevision == modelRevision }
+        override suspend fun findPageForModel(
+            modelId: String, modelRevision: String, afterChunkId: String, limit: Int
+        ) = items.filter {
+            it.modelId == modelId && it.modelRevision == modelRevision && it.chunkId > afterChunkId
+        }.sortedBy { it.chunkId }.take(limit)
+        override suspend fun findPageForModel(
+            modelId: String, modelRevision: String, afterMemoryId: Long, limit: Int
+        ) = items.filter {
+            it.modelId == modelId && it.modelRevision == modelRevision && it.memoryId > afterMemoryId
+        }.sortedBy { it.memoryId }.take(limit)
         override suspend fun deleteForMemory(memoryId: Long): Int { val before = items.size; items.removeAll { it.memoryId == memoryId }; return before - items.size }
         override suspend fun deleteForModel(modelId: String, modelRevision: String): Int { val before = items.size; items.removeAll { it.modelId == modelId && it.modelRevision == modelRevision }; return before - items.size }
     }
