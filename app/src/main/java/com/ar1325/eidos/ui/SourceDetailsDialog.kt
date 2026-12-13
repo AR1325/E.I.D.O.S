@@ -18,6 +18,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,12 +39,15 @@ fun SourceDetailsDialog(
     statusMessage: String?,
     errorMessage: String?,
     onAttachEvidence: (Long, SourceChunkEntity) -> Unit,
+    onSetSensitive: (Boolean) -> Unit,
+    onDelete: () -> Unit,
     onDismiss: () -> Unit
 ) {
     var selectedMemoryId by remember(source.id) {
         mutableStateOf<Long?>(memories.firstOrNull()?.id)
     }
     var memoryMenuExpanded by remember { mutableStateOf(false) }
+    var confirmingDelete by remember { mutableStateOf(false) }
     val selectedMemory = memories.firstOrNull { it.id == selectedMemoryId }
 
     AlertDialog(
@@ -51,6 +55,13 @@ fun SourceDetailsDialog(
         title = { Text(source.displayName) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Fuente sensible", style = MaterialTheme.typography.bodyMedium)
+                        Text("Se excluye de búsqueda e indexación semántica.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = source.sensitive, onCheckedChange = onSetSensitive)
+                }
                 Text(
                     "Cada fragmento conserva su rango de caracteres dentro del documento. " +
                         "Puedes adjuntarlo a un recuerdo como evidencia sin copiarlo manualmente.",
@@ -147,8 +158,26 @@ fun SourceDetailsDialog(
                 Spacer(Modifier.size(2.dp))
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Cerrar") } },
+        confirmButton = {
+            Row {
+                TextButton(onClick = { confirmingDelete = true }) { Text("Eliminar fuente", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = onDismiss) { Text("Cerrar") }
+            }
+        },
         containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(24.dp)
     )
+    if (confirmingDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmingDelete = false },
+            title = { Text("Eliminar fuente") },
+            text = { Text("Se eliminarán el original privado, fragmentos, evidencias e índices derivados. Esta acción no se puede deshacer.") },
+            confirmButton = {
+                TextButton(onClick = { confirmingDelete = false; onDelete() }) {
+                    Text("Eliminar definitivamente", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmingDelete = false }) { Text("Cancelar") } }
+        )
+    }
 }

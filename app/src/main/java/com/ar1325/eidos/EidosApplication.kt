@@ -1,6 +1,7 @@
 package com.ar1325.eidos
 
 import android.app.Application
+import android.content.ComponentCallbacks2
 import java.io.File
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -20,9 +21,19 @@ import com.ar1325.eidos.data.RoomTransactionRunner
 import com.ar1325.eidos.data.SourceRepository
 import com.ar1325.eidos.data.RetrievalRepository
 import com.ar1325.eidos.data.local.EidosDatabase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 class EidosApplication : Application() {
     private lateinit var database: EidosDatabase
+    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val semanticProviderMutex = Mutex()
+    private var semanticProvider: LocalEmbeddingProvider? = null
 
     lateinit var memoryRepository: MemoryRepository
         private set
@@ -46,16 +57,24 @@ class EidosApplication : Application() {
         private set
 
 
-    /** Creates an optional local CPU embedding provider when a verified model package exists. */
-    fun createSemanticEmbeddingProvider(): LocalEmbeddingProvider =
-        LocalEmbeddingRuntimeFactory.createMultilingualE5Small(
-            modelDirectory = File(filesDir, "models/multilingual-e5-small")
-        )
+    /** Reuses one verified provider across operations; checksum work and session creation run on IO. */
+    private suspend fun getSemanticProvider(): LocalEmbeddingProvider = semanticProviderMutex.withLock {
+        semanticProvider ?: withContext(Dispatchers.IO) {
+            LocalEmbeddingRuntimeFactory.createMultilingualE5Small(
+                modelDirectory = File(filesDir, "models/multilingual-e5-small")
+            )
+        }.also { semanticProvider = it }
+    }
 
-    fun createSemanticIndexingService(): EmbeddingIndexingService {
+    suspend fun invalidateSemanticProvider() = semanticProviderMutex.withLock {
+        semanticProvider?.unload()
+        semanticProvider = null
+    }
+
+    suspend fun createSemanticIndexingService(): EmbeddingIndexingService {
         check(::database.isInitialized) { "La base de datos aún no está inicializada." }
         return EmbeddingIndexingService(
-            provider = createSemanticEmbeddingProvider(),
+            provider = getSemanticProvider(),
             memoryDao = database.memoryDao(),
             sourceChunkDao = database.sourceChunkDao(),
             store = embeddingStore
@@ -64,7 +83,7 @@ class EidosApplication : Application() {
 
 
     /** Builds an opt-in hybrid retriever; the caller owns and must unload its local session. */
-    fun createHybridRetrievalRepository(): HybridRetrievalRepository {
+    suspend fun createHybridRetrievalRepository(): HybridRetrievalRepository {
         check(::database.isInitialized) { "La base de datos aún no está inicializada." }
         val indexingService = createSemanticIndexingService()
         val descriptor = EmbeddingModelCatalog.multilingualE5Small.descriptor
@@ -94,7 +113,8 @@ class EidosApplication : Application() {
                 EidosDatabase.MIGRATION_5_6,
                 EidosDatabase.MIGRATION_6_7,
                 EidosDatabase.MIGRATION_7_8,
-                EidosDatabase.MIGRATION_8_9
+                EidosDatabase.MIGRATION_8_9,
+                EidosDatabase.MIGRATION_9_10
             )
             .addCallback(object : RoomDatabase.Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) {
@@ -127,6 +147,7 @@ class EidosApplication : Application() {
         sourceRepository = SourceRepository(
             sourceDao = database.sourceDao(),
             sourceChunkDao = database.sourceChunkDao(),
+            memoryEvidenceDao = database.memoryEvidenceDao(),
             storage = AndroidSourceStorage(applicationContext),
             transactionRunner = transactionRunner
         )
@@ -146,5 +167,15 @@ class EidosApplication : Application() {
             sourceChunkEmbeddingDao = database.sourceChunkEmbeddingDao(),
             transactionRunner = transactionRunner
         )
+        applicationScope.launch(Dispatchers.IO) {
+            runCatching { sourceRepository.cleanupOrphanedFiles() }
+        }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            applicationScope.launch { runCatching { invalidateSemanticProvider() } }
+        }
     }
 }

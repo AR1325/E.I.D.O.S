@@ -17,6 +17,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -29,6 +30,8 @@ import java.util.Date
 fun SourceLibraryDialog(
     sources: List<SourceEntity>,
     importing: Boolean,
+    importSensitive: Boolean,
+    onImportSensitiveChange: (Boolean) -> Unit,
     statusMessage: String?,
     errorMessage: String?,
     onImport: () -> Unit,
@@ -46,6 +49,13 @@ fun SourceLibraryDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Importar como sensible", style = MaterialTheme.typography.bodySmall)
+                        Text("Excluye el documento de búsqueda e indexación.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = importSensitive, onCheckedChange = onImportSensitiveChange)
+                }
                 TextButton(onClick = onImport, enabled = !importing) {
                     Text(if (importing) "Importando…" else "Importar documento")
                 }

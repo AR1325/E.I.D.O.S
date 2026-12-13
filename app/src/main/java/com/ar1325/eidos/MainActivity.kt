@@ -20,7 +20,8 @@ class MainActivity : ComponentActivity() {
                     retrievalRepository = app.retrievalRepository,
                     localEmbeddingModelInstaller = app.localEmbeddingModelInstaller,
                     createSemanticIndexingService = app::createSemanticIndexingService,
-                    createHybridRetrievalRepository = app::createHybridRetrievalRepository
+                    createHybridRetrievalRepository = app::createHybridRetrievalRepository,
+                    invalidateSemanticProvider = app::invalidateSemanticProvider
                 )
             }
         }

@@ -31,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -90,8 +91,9 @@ fun EidosApp(
     learningProposalRepository: LearningProposalRepository,
     retrievalRepository: RetrievalRepository,
     localEmbeddingModelInstaller: AndroidLocalEmbeddingModelInstaller,
-    createSemanticIndexingService: () -> EmbeddingIndexingService,
-    createHybridRetrievalRepository: () -> HybridRetrievalRepository
+    createSemanticIndexingService: suspend () -> EmbeddingIndexingService,
+    createHybridRetrievalRepository: suspend () -> HybridRetrievalRepository,
+    invalidateSemanticProvider: suspend () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
     var batchCaptureVisible by remember { mutableStateOf(false) }
@@ -155,6 +157,7 @@ fun EidosApp(
         sourceChunksFlow ?: flowOf<List<SourceChunkEntity>>(emptyList())
     ).collectAsState(initial = emptyList())
     var sourceImporting by remember { mutableStateOf(false) }
+    var newSourceSensitive by remember { mutableStateOf(false) }
     var sourceStatusMessage by remember { mutableStateOf<String?>(null) }
     var sourceErrorMessage by remember { mutableStateOf<String?>(null) }
     var localModelVerification by remember { mutableStateOf<LocalModelAssetVerification?>(null) }
@@ -194,7 +197,7 @@ fun EidosApp(
                 sourceStatusMessage = null
                 sourceErrorMessage = null
                 try {
-                    val result = sourceRepository.importDocument(uri.toString())
+                    val result = sourceRepository.importDocument(uri.toString(), sensitive = newSourceSensitive)
                     sourceStatusMessage = if (result.duplicate) {
                         "Este documento ya existe. No se creó una copia duplicada."
                     } else {
@@ -218,6 +221,7 @@ fun EidosApp(
                 localModelMessage = null
                 localModelError = null
                 try {
+                    invalidateSemanticProvider()
                     localModelVerification = localEmbeddingModelInstaller.installModel(uri.toString())
                     localModelMessage = if (localModelVerification?.isReady == true) {
                         "Modelo ONNX verificado y guardado en almacenamiento privado."
@@ -243,6 +247,7 @@ fun EidosApp(
                 localModelMessage = null
                 localModelError = null
                 try {
+                    invalidateSemanticProvider()
                     localModelVerification = localEmbeddingModelInstaller.installTokenizer(uri.toString())
                     localModelMessage = if (localModelVerification?.isReady == true) {
                         "Modelo y tokenizer verificados. El motor ya puede inicializarse localmente."
@@ -455,6 +460,8 @@ fun EidosApp(
                     EidosDestination.SOURCES -> EidosSourcesScreen(
                         sources = sources,
                         importing = sourceImporting,
+                        importSensitive = newSourceSensitive,
+                        onImportSensitiveChange = { newSourceSensitive = it },
                         onImport = {
                             documentPicker.launch(
                                 arrayOf("text/*", "application/json", "application/xml", "application/yaml", "application/x-yaml")
@@ -489,11 +496,7 @@ fun EidosApp(
                                     } catch (error: Exception) {
                                         localModelError = error.message ?: "No se pudo completar el indexado local."
                                     } finally {
-                                        try {
-                                            service?.unload()
-                                        } catch (_: Exception) {
-                                            // The provider releases native memory on its own cancellation-safe path.
-                                        }
+                                        // The application owns the shared provider and releases it under memory pressure.
                                         localModelIndexing = false
                                         localModelIndexJob = null
                                     }
@@ -524,11 +527,7 @@ fun EidosApp(
                                     } catch (error: Exception) {
                                         localModelTestError = error.message ?: "No se pudo ejecutar el motor semántico local."
                                     } finally {
-                                        try {
-                                            indexingService?.unload()
-                                        } catch (_: Exception) {
-                                            // The smoke-test result is already captured; release failure is shown on the next provider creation.
-                                        }
+                                        // Keep the shared ONNX session warm for the next local operation.
                                         localModelTesting = false
                                     }
                                 }
@@ -606,11 +605,7 @@ fun EidosApp(
                                     } catch (error: Exception) {
                                         retrievalError = error.message ?: "No se pudo buscar en la memoria local."
                                     } finally {
-                                        try {
-                                            hybridRepository?.unload()
-                                        } catch (_: Exception) {
-                                            // The next query starts with a fresh provider if native release fails.
-                                        }
+                                        // The application owns and reuses the provider across queries.
                                         retrievalLoading = false
                                     }
                                 }
@@ -779,6 +774,34 @@ fun EidosApp(
             memories = allMemories,
             statusMessage = sourceEvidenceMessage,
             errorMessage = sourceEvidenceError,
+            onSetSensitive = { sensitive ->
+                scope.launch {
+                    try {
+                        sourceRepository.setSensitive(currentSource.id, sensitive)
+                        selectedSource = currentSource.copy(sensitive = sensitive)
+                        sourceEvidenceMessage = if (sensitive) {
+                            "Fuente protegida: excluida de búsqueda e indexación semántica."
+                        } else {
+                            "Fuente disponible para búsqueda e indexación local."
+                        }
+                        sourceEvidenceError = null
+                    } catch (error: Exception) {
+                        sourceEvidenceError = error.message ?: "No se pudo cambiar la clasificación de privacidad."
+                    }
+                }
+            },
+            onDelete = {
+                scope.launch {
+                    try {
+                        sourceRepository.deleteSource(currentSource.id)
+                        selectedSource = null
+                        sourceEvidenceMessage = "Fuente y derivados eliminados."
+                        sourceEvidenceError = null
+                    } catch (error: Exception) {
+                        sourceEvidenceError = error.message ?: "No se pudo eliminar completamente la fuente."
+                    }
+                }
+            },
             onAttachEvidence = { memoryId, chunk ->
                 scope.launch {
                     try {
@@ -819,7 +842,7 @@ fun EidosApp(
                 connectionsVisible = true
             },
             onDismiss = { editorVisible = false },
-            onSave = { title, content, memoryType, epistemicStatus ->
+            onSave = { title, content, memoryType, epistemicStatus, sensitive ->
                 scope.launch {
                     repository.save(
                         id = editingMemory?.id,
@@ -827,12 +850,13 @@ fun EidosApp(
                         content = content,
                         createdAt = editingMemory?.createdAt,
                         memoryType = memoryType,
-                        epistemicStatus = epistemicStatus
+                        epistemicStatus = epistemicStatus,
+                        sensitive = sensitive
                     )
                     editorVisible = false
                 }
             },
-            onSaveAndContinue = { title, content, memoryType, epistemicStatus ->
+            onSaveAndContinue = { title, content, memoryType, epistemicStatus, sensitive ->
                 scope.launch {
                     repository.save(
                         id = null,
@@ -840,7 +864,8 @@ fun EidosApp(
                         content = content,
                         createdAt = null,
                         memoryType = memoryType,
-                        epistemicStatus = epistemicStatus
+                        epistemicStatus = epistemicStatus,
+                        sensitive = sensitive
                     )
                 }
             },
@@ -1281,8 +1306,8 @@ private fun MemoryEditorDialog(
     onShowHistory: () -> Unit,
     onShowConnections: () -> Unit,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, String) -> Unit,
-    onSaveAndContinue: (String, String, String, String) -> Unit,
+    onSave: (String, String, String, String, Boolean) -> Unit,
+    onSaveAndContinue: (String, String, String, String, Boolean) -> Unit,
     onDelete: (() -> Unit)?
 ) {
     var title by remember(memory?.id) { mutableStateOf(memory?.title.orEmpty()) }
@@ -1293,6 +1318,7 @@ private fun MemoryEditorDialog(
     var selectedStatus by remember(memory?.id) {
         mutableStateOf(memory?.epistemicStatus ?: EpistemicStatuses.ASSERTED)
     }
+    var sensitive by remember(memory?.id) { mutableStateOf(memory?.sensitive ?: false) }
     var typeMenuExpanded by remember { mutableStateOf(false) }
     var statusMenuExpanded by remember { mutableStateOf(false) }
     var savedNotice by remember(memory?.id) { mutableStateOf(false) }
@@ -1401,6 +1427,13 @@ private fun MemoryEditorDialog(
                         )
                     }
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Contenido sensible", style = MaterialTheme.typography.bodyMedium)
+                        Text("Se excluye de búsqueda e indexación semántica.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = sensitive, onCheckedChange = { sensitive = it })
+                }
                 TextButton(onClick = { statusMenuExpanded = true }) {
                     Text("Estado · " + epistemicStatusLabel(selectedStatus))
                 }
@@ -1441,7 +1474,7 @@ private fun MemoryEditorDialog(
                 if (memory == null) {
                     TextButton(
                         onClick = {
-                            onSaveAndContinue(title, content, selectedType, selectedStatus)
+                            onSaveAndContinue(title, content, selectedType, selectedStatus, sensitive)
                             title = ""
                             content = ""
                             selectedType = MemoryTypes.NOTE
@@ -1454,7 +1487,7 @@ private fun MemoryEditorDialog(
                     }
                 }
                 TextButton(
-                    onClick = { onSave(title, content, selectedType, selectedStatus) },
+                    onClick = { onSave(title, content, selectedType, selectedStatus, sensitive) },
                     enabled = title.isNotBlank() || content.isNotBlank()
                 ) {
                     Text("Guardar")

@@ -28,6 +28,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -375,6 +376,8 @@ internal fun EidosGraphScreen(
 internal fun EidosSourcesScreen(
     sources: List<SourceEntity>,
     importing: Boolean,
+    importSensitive: Boolean,
+    onImportSensitiveChange: (Boolean) -> Unit,
     onImport: () -> Unit,
     onOpenSource: (SourceEntity) -> Unit,
     modelVerification: LocalModelAssetVerification?,
@@ -397,6 +400,13 @@ internal fun EidosSourcesScreen(
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("BIBLIOTECA DE FUENTES", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
         Text("Documentos que alimentan tu memoria.", style = MaterialTheme.typography.titleMedium)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Importar como sensible", style = MaterialTheme.typography.bodyMedium)
+                Text("No aparecerá en búsqueda ni en embeddings.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(checked = importSensitive, onCheckedChange = onImportSensitiveChange)
+        }
         Button(onClick = onImport, enabled = !importing) {
             Text(if (importing) "Importando…" else "Importar documento")
         }
