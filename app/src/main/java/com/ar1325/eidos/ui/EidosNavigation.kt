@@ -175,6 +175,38 @@ internal fun EidosGraphScreen(
                         }
                     }
                 }
+                if (edges.isNotEmpty()) {
+                    item {
+                        Text(
+                            "RELACIONES REGISTRADAS",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                    items(edges, key = { "edge-" + it.id }) { edge ->
+                        val from = memoryById[edge.fromMemoryId]
+                        val to = memoryById[edge.toMemoryId]
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        ) {
+                            Column(
+                                Modifier.fillMaxWidth().padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    (from?.title ?: "Recuerdo") + " → " + (to?.title ?: "Recuerdo"),
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                Text(
+                                    edge.relationshipType.replace('_', ' ').lowercase() +
+                                        if (edge.status == RelationshipStatuses.PROPOSED) " · PROPUESTA" else " · CONFIRMADA",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
