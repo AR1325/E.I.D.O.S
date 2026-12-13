@@ -105,15 +105,15 @@ The storage and provider boundary are now present in the application branch:
 - `EmbeddingStore` checks source hashes before returning vectors, rejects indexing of sensitive memories, and verifies the source snapshot again after inference to avoid attaching a stale vector to edited content.
 - `LocalEmbeddingProvider` and `EmbeddingIndexingService` define the local inference contract, including model revision, dimension, token limit, query/passage prefixes and result validation.
 
-Still deliberately not implemented: an ONNX Runtime provider, tokenizer/model assets, background bulk indexing, vector candidate search, reciprocal-rank fusion or generated answer synthesis. The app does not yet perform semantic inference. Do not infer performance or retrieval-quality results from the storage tests.
+Implemented in the current draft branch: the Android ONNX Runtime CPU provider, a local Hugging Face tokenizer adapter, verified manual model installation, user-started cancellable batch indexing, cosine candidate ranking and optional Reciprocal Rank Fusion over lexical + semantic candidates. Generated answer synthesis is deliberately not implemented. The app does not download or bundle model weights. Do not infer real-device performance or retrieval-quality results from build and storage tests alone.
 
 Model files must remain outside Git. Select an ARM-compatible, CPU-optimized E5 export only after measuring the exact artifact on the physical A55; a desktop-specific quantized file is not an acceptable substitute.
 
 ## Model package installation path
 The first Android integration uses the pinned `Xenova/multilingual-e5-small` ONNX export and the Hugging Face tokenizer JSON. The expected model and tokenizer SHA-256 values are held in `EmbeddingModelCatalog`; upstream currently lists the quantized ONNX file at approximately 118 MB and `tokenizer.json` at approximately 17.1 MB.
 
-Installation is deliberately user-initiated:
-1. Download `onnx/model_quantized.onnx` and `tokenizer.json` from the pinned upstream revision using a browser or another trusted downloader.
+Installation is deliberately user-initiated. EIDOS exposes buttons that open these pinned Hugging Face downloads in the system browser:
+1. Download [the quantized ONNX model](https://huggingface.co/Xenova/multilingual-e5-small/resolve/761b726dd34fb83930e26aab4e9ac3899aa1fa78/onnx/model_quantized.onnx?download=true) and [the tokenizer JSON](https://huggingface.co/Xenova/multilingual-e5-small/resolve/761b726dd34fb83930e26aab4e9ac3899aa1fa78/tokenizer.json?download=true).
 2. In the app, open **Fuentes → Motor semántico local** and select each file with Android's document picker.
 3. EIDOS streams each file to a temporary file in app-private storage, enforces a size limit, calculates SHA-256, and only replaces the installed asset after the hash matches.
 4. The provider factory verifies both assets again before creating an ONNX Runtime session. No model download is performed by the app.
@@ -121,9 +121,11 @@ Installation is deliberately user-initiated:
 The default model directory is `files/models/multilingual-e5-small/`; the model path is `onnx/model_quantized.onnx` and the tokenizer path is `tokenizer.json`. The app has no broad storage permission or `INTERNET` permission for this workflow.
 
 ## Android inference integration status
-- ONNX Runtime Android is pinned as a dependency. `AndroidOnnxEmbeddingProvider` lazily creates a sequential CPU session, batches tokenized input, performs attention-mask-aware mean pooling (or configured CLS pooling), L2-normalizes when requested, and exposes `unload()` to release the session.
-- `HuggingFaceJsonLocalTokenizer` parses the local `tokenizer.json` through SKaiNET's Hugging Face tokenizer frontend. It uses the tokenizer's declared padding token ID rather than relying on a guessed constant.
-- `EidosApplication.createSemanticIndexingService()` exposes an opt-in service only after the user has installed a verified package. The service does not start automatically at app launch.
-- The provider, local model installer and app UI are currently undergoing Android CI validation. A successful compile is not equivalent to a measured device benchmark.
+- ONNX Runtime Android is pinned as a dependency. `AndroidOnnxEmbeddingProvider` lazily creates a sequential CPU session, batches tokenized input, performs attention-mask-aware mean pooling (or configured CLS pooling), L2-normalizes when requested, and exposes cancellation-safe `unload()` to release native resources.
+- `HuggingFaceJsonLocalTokenizer` parses the local `tokenizer.json` through SKaiNET's Hugging Face tokenizer frontend. It uses the tokenizer's declared padding token ID.
+- The Sources screen opens the pinned model/tokenizer URLs in the external browser, installs the selected files into app-private storage and verifies SHA-256 before replacing an existing copy. EIDOS itself has no `INTERNET` permission for this flow.
+- User-started indexing pages through non-sensitive memories and ready source chunks in batches (default 16), shows progress, supports cancellation, checks source snapshots again before persistence and relies on SQLite invalidation triggers to purge stale or sensitive derived vectors.
+- Conversation exposes optional hybrid retrieval only after the installed model assets pass verification. The default lexical + evidence + graph route remains available as the fallback.
+- Android CI for PR #6 passes unit tests, `assembleDebug`, v1→v8 migration/instrumentation tests, emulator installation and launch. The alpha09 APK is restricted to `arm64-v8a` and `x86_64`.
 
-Still pending: a cancellable bulk-indexing worker, user-visible indexing progress, a query-facing hybrid search path connecting FTS + cosine + RRF, and actual latency / RAM / thermal measurements on the Galaxy A55. Until these are implemented and tested, the app's dependable retrieval path remains lexical + evidence + graph.
+Still pending: load the actual downloaded ONNX/tokenizer pair and benchmark on a physical Galaxy A55. Record cold-load and warm-inference latency, throughput, peak RAM, thermal behaviour, battery impact and Spanish retrieval metrics (Recall@5/10, MRR@10 and nDCG@10). The hybrid path remains experimental until those gates pass. Generated answer synthesis is not implemented.
