@@ -5,7 +5,6 @@ import com.ar1325.eidos.data.local.MemoryDao
 import com.ar1325.eidos.data.local.MemoryEmbeddingDao
 import com.ar1325.eidos.data.local.MemoryEmbeddingEntity
 import com.ar1325.eidos.data.local.MemoryEntity
-import com.ar1325.eidos.data.local.MemoryRevisionEntity
 import com.ar1325.eidos.data.local.SourceChunkDao
 import com.ar1325.eidos.data.local.SourceChunkEmbeddingDao
 import com.ar1325.eidos.data.local.SourceChunkEmbeddingEntity
@@ -14,7 +13,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -27,7 +25,7 @@ class EmbeddingStoreTest {
         val store = store(memoryDao, FakeSourceChunkDao(), memoryEmbeddings, FakeChunkEmbeddingDao())
         val vector = floatArrayOf(0.25f, 0.5f, -0.75f)
 
-        store.indexMemory(memory.id, MODEL, REVISION, "A thought\\nOriginal content", vector, embeddedAt = 123L)
+        store.indexMemory(memory.id, MODEL, REVISION, "A thought\nOriginal content", vector, embeddedAt = 123L)
 
         val indexed = store.currentMemoryEmbeddings(MODEL, REVISION).single()
         assertEquals(memory.id, indexed.memory.id)
@@ -39,13 +37,33 @@ class EmbeddingStoreTest {
     }
 
     @Test
+    fun rejectsSnapshotWhenMemoryChangesDuringEmbeddingGeneration() = runBlocking {
+        val memory = memory()
+        val dao = FakeMemoryDao(mutableMapOf(memory.id to memory))
+        val embeddings = FakeMemoryEmbeddingDao()
+        val store = store(dao, FakeSourceChunkDao(), embeddings, FakeChunkEmbeddingDao())
+        dao.items[memory.id] = memory.copy(content = "Changed while model was running")
+
+        val failure = runCatching {
+            store.indexMemory(
+                memory.id, MODEL, REVISION,
+                "A thought\nOriginal content",
+                floatArrayOf(1f, 0f)
+            )
+        }
+
+        assertTrue(failure.isFailure)
+        assertTrue(embeddings.items.isEmpty())
+    }
+
+    @Test
     fun sensitiveMemoriesAreNotIndexedOrReturned() = runBlocking {
         val sensitive = memory(sensitive = true)
         val dao = FakeMemoryDao(mutableMapOf(sensitive.id to sensitive))
         val embeddings = FakeMemoryEmbeddingDao()
         val store = store(dao, FakeSourceChunkDao(), embeddings, FakeChunkEmbeddingDao())
 
-        val failure = runCatching { store.indexMemory(sensitive.id, MODEL, REVISION, "A thought\\nOriginal content", floatArrayOf(1f, 0f)) }
+        val failure = runCatching { store.indexMemory(sensitive.id, MODEL, REVISION, "A thought\nOriginal content", floatArrayOf(1f, 0f)) }
 
         assertTrue(failure.isFailure)
         assertTrue(embeddings.items.isEmpty())
@@ -79,8 +97,8 @@ class EmbeddingStoreTest {
         val embeddings = FakeMemoryEmbeddingDao()
         val store = store(FakeMemoryDao(mutableMapOf(memory.id to memory)), FakeSourceChunkDao(), embeddings, FakeChunkEmbeddingDao())
 
-        store.indexMemory(memory.id, MODEL, REVISION, "A thought\\nOriginal content", floatArrayOf(1f, 0f))
-        store.indexMemory(memory.id, MODEL, "revision-2", "A thought\\nOriginal content", floatArrayOf(0f, 1f))
+        store.indexMemory(memory.id, MODEL, REVISION, "A thought\nOriginal content", floatArrayOf(1f, 0f))
+        store.indexMemory(memory.id, MODEL, "revision-2", "A thought\nOriginal content", floatArrayOf(0f, 1f))
 
         assertEquals(2, embeddings.items.size)
         assertTrue(store.currentMemoryEmbeddings(MODEL, REVISION).single().vector.contentEquals(floatArrayOf(1f, 0f)))
