@@ -12,6 +12,19 @@ import com.ar1325.eidos.data.local.SourceChunkEntity
 data class CurrentMemoryEmbedding(val memory: MemoryEntity, val vector: FloatArray)
 data class CurrentSourceChunkEmbedding(val chunk: SourceChunkEntity, val vector: FloatArray)
 
+data class MemoryEmbeddingDraft(
+    val memoryId: Long,
+    val sourceTextSnapshot: String,
+    val vector: FloatArray,
+    val embeddedAt: Long = System.currentTimeMillis()
+)
+
+data class SourceChunkEmbeddingDraft(
+    val chunkId: String,
+    val sourceTextSnapshot: String,
+    val vector: FloatArray,
+    val embeddedAt: Long = System.currentTimeMillis()
+)
 interface SemanticEmbeddingCandidates {
     suspend fun currentMemoryEmbeddings(modelId: String, modelRevision: String): List<CurrentMemoryEmbedding>
     suspend fun currentSourceChunkEmbeddings(modelId: String, modelRevision: String): List<CurrentSourceChunkEmbedding>
@@ -83,6 +96,67 @@ class EmbeddingStore(
         )
     }
 
+    /** Persists only entries whose text snapshot is still current after batch inference. */
+    suspend fun indexMemoryBatch(
+        modelId: String,
+        modelRevision: String,
+        drafts: List<MemoryEmbeddingDraft>
+    ): Int {
+        validateModelIdentity(modelId, modelRevision)
+        if (drafts.isEmpty()) return 0
+        drafts.forEach { validateVector(it.vector) }
+        val currentMemories = drafts.map { it.memoryId }.distinct()
+            .chunked(SQLITE_SAFE_BIND_LIMIT)
+            .flatMap { ids -> memoryDao.findByIds(ids) }
+            .associateBy { it.id }
+        val accepted = drafts.mapNotNull { draft ->
+            val memory = currentMemories[draft.memoryId] ?: return@mapNotNull null
+            if (memory.sensitive) return@mapNotNull null
+            val currentText = memoryText(memory)
+            if (EmbeddingText.canonical(draft.sourceTextSnapshot) != currentText) return@mapNotNull null
+            MemoryEmbeddingEntity(
+                memoryId = memory.id,
+                modelId = modelId,
+                modelRevision = modelRevision,
+                dimension = draft.vector.size,
+                vectorData = EmbeddingVectorCodec.encode(draft.vector),
+                contentHash = EmbeddingVectorCodec.sha256(currentText),
+                embeddedAt = draft.embeddedAt
+            )
+        }.distinctBy { it.memoryId }
+        if (accepted.isNotEmpty()) memoryEmbeddingDao.upsertAll(accepted)
+        return accepted.size
+    }
+
+    suspend fun indexSourceChunkBatch(
+        modelId: String,
+        modelRevision: String,
+        drafts: List<SourceChunkEmbeddingDraft>
+    ): Int {
+        validateModelIdentity(modelId, modelRevision)
+        if (drafts.isEmpty()) return 0
+        drafts.forEach { validateVector(it.vector) }
+        val currentChunks = drafts.map { it.chunkId }.distinct()
+            .chunked(SQLITE_SAFE_BIND_LIMIT)
+            .flatMap { ids -> sourceChunkDao.findByIds(ids) }
+            .associateBy { it.id }
+        val accepted = drafts.mapNotNull { draft ->
+            val chunk = currentChunks[draft.chunkId] ?: return@mapNotNull null
+            val currentText = chunkText(chunk)
+            if (EmbeddingText.canonical(draft.sourceTextSnapshot) != currentText) return@mapNotNull null
+            SourceChunkEmbeddingEntity(
+                chunkId = chunk.id,
+                modelId = modelId,
+                modelRevision = modelRevision,
+                dimension = draft.vector.size,
+                vectorData = EmbeddingVectorCodec.encode(draft.vector),
+                contentHash = EmbeddingVectorCodec.sha256(currentText),
+                embeddedAt = draft.embeddedAt
+            )
+        }.distinctBy { it.chunkId }
+        if (accepted.isNotEmpty()) sourceChunkEmbeddingDao.upsertAll(accepted)
+        return accepted.size
+    }
     override suspend fun currentMemoryEmbeddings(
         modelId: String,
         modelRevision: String
