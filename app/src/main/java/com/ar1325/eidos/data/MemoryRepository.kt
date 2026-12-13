@@ -16,7 +16,8 @@ data class MemoryDraft(
     val title: String,
     val content: String,
     val memoryType: String = MemoryTypes.NOTE,
-    val epistemicStatus: String = EpistemicStatuses.ASSERTED
+    val epistemicStatus: String = EpistemicStatuses.ASSERTED,
+    val sensitive: Boolean = false
 )
 
 class MemoryRepository(
@@ -46,9 +47,10 @@ class MemoryRepository(
         content: String,
         createdAt: Long?,
         memoryType: String? = null,
-        epistemicStatus: String? = null
+        epistemicStatus: String? = null,
+        sensitive: Boolean? = null
     ): Long = transactionRunner.withTransaction {
-        saveInsideTransaction(id, title, content, createdAt, memoryType, epistemicStatus)
+        saveInsideTransaction(id, title, content, createdAt, memoryType, epistemicStatus, sensitive)
     }
 
     /**
@@ -66,7 +68,8 @@ class MemoryRepository(
                     content = draft.content,
                     createdAt = null,
                     memoryType = draft.memoryType,
-                    epistemicStatus = draft.epistemicStatus
+                    epistemicStatus = draft.epistemicStatus,
+                    sensitive = draft.sensitive
                 )
             }
         }
@@ -78,7 +81,8 @@ class MemoryRepository(
         content: String,
         createdAt: Long?,
         memoryType: String?,
-        epistemicStatus: String?
+        epistemicStatus: String?,
+        sensitive: Boolean?
     ): Long {
         val existing = id?.let { requestedId ->
             dao.findById(requestedId)
@@ -90,13 +94,15 @@ class MemoryRepository(
             ?: existing?.memoryType ?: MemoryTypes.NOTE
         val selectedStatus = epistemicStatus?.takeIf { it in EpistemicStatuses.all }
             ?: existing?.epistemicStatus ?: EpistemicStatuses.ASSERTED
+        val selectedSensitive = sensitive ?: existing?.sensitive ?: false
 
         if (
             existing != null &&
             existing.title == cleanTitle &&
             existing.content == cleanContent &&
             existing.memoryType == selectedType &&
-            existing.epistemicStatus == selectedStatus
+            existing.epistemicStatus == selectedStatus &&
+            existing.sensitive == selectedSensitive
         ) {
             return existing.id
         }
@@ -137,7 +143,7 @@ class MemoryRepository(
                 validTo = null,
                 currentRevisionId = null,
                 deletedAt = null,
-                sensitive = false
+                sensitive = selectedSensitive
             )
         } else {
             existing.copy(
@@ -149,7 +155,8 @@ class MemoryRepository(
                 updatedAt = now,
                 recordedAt = now,
                 validFrom = now,
-                validTo = null
+                validTo = null,
+                sensitive = selectedSensitive
             )
         }
 

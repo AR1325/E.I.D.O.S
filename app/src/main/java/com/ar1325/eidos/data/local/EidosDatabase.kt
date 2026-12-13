@@ -232,7 +232,7 @@ abstract class EidosDatabase : RoomDatabase() {
 
         val MIGRATION_6_7 = object : Migration(6, 7) {
             override fun migrate(database: SupportSQLiteDatabase) {
-                createSourceChunkSearchIndex(database)
+                createLegacySourceChunkSearchIndex(database)
             }
         }
         val MIGRATION_7_8 = object : Migration(7, 8) {
@@ -343,6 +343,52 @@ abstract class EidosDatabase : RoomDatabase() {
                     "INSERT INTO memories_fts(rowid, title, content) VALUES (new.id, new.title, new.content); END"
             )
             database.execSQL("INSERT INTO memories_fts(memories_fts) VALUES ('rebuild')")
+        }
+
+        private fun createLegacySourceChunkSearchIndex(database: SupportSQLiteDatabase) {
+            val usesFts5 = runCatching {
+                database.execSQL(
+                    "CREATE VIRTUAL TABLE source_chunks_fts USING fts5(" +
+                        "content, content='source_chunks', content_rowid='rowid', " +
+                        "tokenize='unicode61 remove_diacritics 2')"
+                )
+            }.isSuccess
+            if (usesFts5) {
+                database.execSQL(
+                    "CREATE TRIGGER source_chunks_fts_insert AFTER INSERT ON source_chunks BEGIN " +
+                        "INSERT INTO source_chunks_fts(rowid, content) VALUES (new.rowid, new.content); END"
+                )
+                database.execSQL(
+                    "CREATE TRIGGER source_chunks_fts_delete AFTER DELETE ON source_chunks BEGIN " +
+                        "INSERT INTO source_chunks_fts(source_chunks_fts, rowid, content) " +
+                        "VALUES ('delete', old.rowid, old.content); END"
+                )
+                database.execSQL(
+                    "CREATE TRIGGER source_chunks_fts_update AFTER UPDATE OF content ON source_chunks BEGIN " +
+                        "INSERT INTO source_chunks_fts(source_chunks_fts, rowid, content) " +
+                        "VALUES ('delete', old.rowid, old.content); " +
+                        "INSERT INTO source_chunks_fts(rowid, content) VALUES (new.rowid, new.content); END"
+                )
+                database.execSQL("INSERT INTO source_chunks_fts(source_chunks_fts) VALUES ('rebuild')")
+            } else {
+                database.execSQL("CREATE VIRTUAL TABLE source_chunks_fts USING fts4(content, tokenize=unicode61)")
+                database.execSQL(
+                    "CREATE TRIGGER source_chunks_fts_insert AFTER INSERT ON source_chunks BEGIN " +
+                        "INSERT INTO source_chunks_fts(rowid, content) VALUES (new.rowid, new.content); END"
+                )
+                database.execSQL(
+                    "CREATE TRIGGER source_chunks_fts_delete AFTER DELETE ON source_chunks BEGIN " +
+                        "DELETE FROM source_chunks_fts WHERE docid = old.rowid; END"
+                )
+                database.execSQL(
+                    "CREATE TRIGGER source_chunks_fts_update AFTER UPDATE OF content ON source_chunks BEGIN " +
+                        "DELETE FROM source_chunks_fts WHERE docid = old.rowid; " +
+                        "INSERT INTO source_chunks_fts(rowid, content) VALUES (new.rowid, new.content); END"
+                )
+                database.execSQL(
+                    "INSERT INTO source_chunks_fts(rowid, content) SELECT rowid, content FROM source_chunks"
+                )
+            }
         }
 
         fun rebuildSourceChunkSearchIndex(database: SupportSQLiteDatabase) {

@@ -96,13 +96,36 @@ class AndroidSourceStorage(context: Context) : SourceStorage {
         }
 
     override suspend fun delete(privatePath: String) = withContext(Dispatchers.IO) {
-        val root = appContext.filesDir.canonicalFile
-        val target = File(root, privatePath).canonicalFile
+        require(privatePath.startsWith("sources/") && !privatePath.contains("..")) {
+            "Solo se pueden eliminar archivos dentro del directorio de fuentes."
+        }
+        val root = File(appContext.filesDir, "sources").canonicalFile
+        val target = File(appContext.filesDir, privatePath).canonicalFile
         require(target.path.startsWith(root.path + File.separator)) {
             "La ruta de almacenamiento no es válida."
         }
-        target.delete()
+        if (target.exists() && !target.delete()) {
+            throw IllegalStateException("No se pudo eliminar el archivo privado de la fuente.")
+        }
         Unit
+    }
+
+    override suspend fun cleanupOrphans(referencedPaths: Set<String>): Int = withContext(Dispatchers.IO) {
+        val directory = File(appContext.filesDir, "sources").canonicalFile
+        if (!directory.exists()) return@withContext 0
+        val rootPrefix = directory.path + File.separator
+        val referenced = referencedPaths.map { path -> File(appContext.filesDir, path).canonicalFile.path }.toSet()
+        val safeAgeCutoff = System.currentTimeMillis() - ORPHAN_MIN_AGE_MILLIS
+        var removed = 0
+        directory.listFiles()?.forEach { file ->
+            val canonical = file.canonicalFile
+            if (canonical.path.startsWith(rootPrefix) && canonical.isFile &&
+                canonical.path !in referenced && canonical.lastModified() < safeAgeCutoff && file.delete()
+            ) {
+                removed++
+            }
+        }
+        removed
     }
 
     private fun sanitizeDisplayName(value: String?): String =
@@ -127,5 +150,6 @@ class AndroidSourceStorage(context: Context) : SourceStorage {
 
     private companion object {
         const val MAX_DOCUMENT_BYTES = 4L * 1024L * 1024L
+        const val ORPHAN_MIN_AGE_MILLIS = 60L * 60L * 1000L
     }
 }
