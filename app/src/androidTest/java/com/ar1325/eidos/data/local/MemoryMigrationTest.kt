@@ -39,7 +39,8 @@ class MemoryMigrationTest {
                 EidosDatabase.MIGRATION_5_6,
                 EidosDatabase.MIGRATION_6_7,
                 EidosDatabase.MIGRATION_7_8,
-                EidosDatabase.MIGRATION_8_9
+                EidosDatabase.MIGRATION_8_9,
+                EidosDatabase.MIGRATION_9_10
             )
             .allowMainThreadQueries()
             .build()
@@ -225,6 +226,85 @@ class MemoryMigrationTest {
                 listOf("migration-chunk"),
                 readyEmbeddingPage.map { it.chunkId }
             )
+            val protectedSource = source.copy(
+                id = "sensitive-source",
+                displayName = "private.txt",
+                sha256 = "sensitive-source-hash",
+                privatePath = "sources/sensitive-source.txt",
+                sensitive = true
+            )
+            database.sourceDao().insert(protectedSource)
+            database.sourceChunkDao().insertAll(
+                listOf(
+                    SourceChunkEntity(
+                        id = "sensitive-chunk",
+                        sourceId = protectedSource.id,
+                        chunkIndex = 0,
+                        content = "Secreto confidencial",
+                        charStart = 0,
+                        charEnd = 20,
+                        createdAt = 340L
+                    )
+                )
+            )
+            database.sourceChunkEmbeddingDao().upsert(
+                SourceChunkEmbeddingEntity(
+                    chunkId = "sensitive-chunk",
+                    modelId = "intfloat/multilingual-e5-small",
+                    modelRevision = "sensitive-source-test",
+                    dimension = 384,
+                    vectorData = ByteArray(384 * 4),
+                    contentHash = "sensitive-hash",
+                    embeddedAt = 341L
+                )
+            )
+            database.query(
+                "SELECT rowid FROM source_chunks_fts WHERE source_chunks_fts MATCH ?",
+                arrayOf("\"confidencial\"*")
+            ).use { cursor ->
+                assertTrue("Los fragmentos sensibles no deben incluirse en FTS", !cursor.moveToFirst())
+            }
+            database.sourceDao().update(protectedSource.copy(sensitive = false))
+            database.query(
+                "SELECT rowid FROM source_chunks_fts WHERE source_chunks_fts MATCH ?",
+                arrayOf("\"confidencial\"*")
+            ).use { cursor ->
+                assertTrue("Al retirar la clasificación sensible, la fuente vuelve a indexarse", cursor.moveToFirst())
+            }
+            database.memoryEvidenceDao().insert(
+                MemoryEvidenceEntity(
+                    id = "sensitive-source-evidence",
+                    memoryId = 7L,
+                    sourceId = protectedSource.id,
+                    evidenceType = "excerpt",
+                    locator = "chars:0-20",
+                    excerpt = "Secreto confidencial",
+                    note = null,
+                    epistemicStatus = EpistemicStatuses.OBSERVED,
+                    createdAt = 342L
+                )
+            )
+            database.sourceDao().update(protectedSource.copy(sensitive = false).copy(sensitive = true))
+            database.query(
+                "SELECT rowid FROM source_chunks_fts WHERE source_chunks_fts MATCH ?",
+                arrayOf("\"confidencial\"*")
+            ).use { cursor ->
+                assertTrue("Al marcar una fuente sensible, FTS debe purgar sus términos", !cursor.moveToFirst())
+            }
+            assertEquals(
+                null,
+                database.sourceChunkEmbeddingDao().find(
+                    chunkId = "sensitive-chunk",
+                    modelId = "intfloat/multilingual-e5-small",
+                    modelRevision = "sensitive-source-test"
+                )
+            )
+            assertEquals(
+                null,
+                database.memoryEvidenceDao().observeForMemory(7L).first()
+                    .first { it.id == "sensitive-source-evidence" }.excerpt
+            )
+
             val chunks = database.sourceChunkDao().observeChunks(source.id).first()
             assertEquals(1, chunks.size)
             assertEquals("Texto de prueba", chunks.single().content)

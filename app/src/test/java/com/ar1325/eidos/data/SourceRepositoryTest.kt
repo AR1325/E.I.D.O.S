@@ -4,6 +4,9 @@ import com.ar1325.eidos.data.local.SourceChunkDao
 import com.ar1325.eidos.data.local.SourceChunkEntity
 import com.ar1325.eidos.data.local.SourceDao
 import com.ar1325.eidos.data.local.SourceEntity
+import com.ar1325.eidos.data.local.MemoryEvidenceDao
+import com.ar1325.eidos.data.local.MemoryEvidenceEntity
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,9 +45,30 @@ class SourceRepositoryTest {
         assertEquals(1, fixture.chunks.items.value.size)
     }
 
+    @Test
+    fun sensitiveImportIsMarkedAndDuplicateSensitiveImportUpgradesExistingSource() = runBlocking {
+        val fixture = Fixture("Same private document")
+        val first = fixture.repository.importDocument("content://picker/first")
+        val second = fixture.repository.importDocument("content://picker/second", sensitive = true)
+        assertFalse(first.source.sensitive)
+        assertTrue(second.duplicate)
+        assertTrue(second.source.sensitive)
+        assertTrue(fixture.sources.items.value.single().sensitive)
+    }
+
+    @Test
+    fun deleteSourceRemovesMetadataAndPrivateOriginal() = runBlocking {
+        val fixture = Fixture("Document to delete")
+        val imported = fixture.repository.importDocument("content://picker/delete")
+        fixture.repository.deleteSource(imported.source.id)
+        assertTrue(fixture.sources.items.value.isEmpty())
+        assertTrue(fixture.storage.deletedPaths.contains(imported.source.privatePath))
+    }
+
     private class Fixture(text: String) {
-        val sources = FakeSourceDao()
         val chunks = FakeSourceChunkDao()
+        val sources = FakeSourceDao(chunks)
+        val evidence = FakeMemoryEvidenceDao()
         val storage = FakeStorage(
             StoredTextDocument(
                 displayName = "notes.md",
@@ -55,7 +79,13 @@ class SourceRepositoryTest {
                 text = text
             )
         )
-        val repository = SourceRepository(sources, chunks, storage, DirectTransactionRunner)
+        val repository = SourceRepository(sources, chunks, evidence, storage, DirectTransactionRunner)
+    }
+
+    private class FakeMemoryEvidenceDao : MemoryEvidenceDao {
+        override fun observeForMemory(memoryId: Long) = emptyFlow<List<MemoryEvidenceEntity>>()
+        override suspend fun insert(evidence: MemoryEvidenceEntity) = Unit
+        override suspend fun deleteForSource(sourceId: String): Int = 0
     }
 
     private object DirectTransactionRunner : TransactionRunner {
@@ -71,7 +101,7 @@ class SourceRepositoryTest {
         }
     }
 
-    private class FakeSourceDao : SourceDao {
+    private class FakeSourceDao(private val chunks: FakeSourceChunkDao) : SourceDao {
         val items = MutableStateFlow<List<SourceEntity>>(emptyList())
         override fun observeSources(): Flow<List<SourceEntity>> = items.asStateFlow()
         override suspend fun findById(id: String): SourceEntity? =
@@ -81,6 +111,16 @@ class SourceRepositoryTest {
         override suspend fun insert(source: SourceEntity) {
             items.value = items.value + source
         }
+        override suspend fun update(source: SourceEntity) {
+            items.value = items.value.map { if (it.id == source.id) source else it }
+        }
+        override suspend fun deleteById(sourceId: String): Int {
+            val before = items.value.size
+            items.value = items.value.filterNot { it.id == sourceId }
+            chunks.removeForSource(sourceId)
+            return before - items.value.size
+        }
+        override suspend fun allPrivatePaths(): List<String> = items.value.mapNotNull { it.privatePath }
     }
 
     private class FakeSourceChunkDao : SourceChunkDao {
@@ -89,6 +129,9 @@ class SourceRepositoryTest {
             items.value.firstOrNull { it.id == id }
         override suspend fun findByIds(ids: List<String>): List<SourceChunkEntity> =
             items.value.filter { it.id in ids }
+        override suspend fun findEligibleByIds(ids: List<String>): List<SourceChunkEntity> =
+            items.value.filter { it.id in ids }
+        fun removeForSource(sourceId: String) { items.value = items.value.filterNot { it.sourceId == sourceId } }
         override suspend fun countReadyForEmbedding(): Int = items.value.size
         override suspend fun pageReadyForEmbedding(limit: Int, afterId: String): List<SourceChunkEntity> =
             items.value.filter { it.id > afterId }.sortedBy { it.id }.take(limit)

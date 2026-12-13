@@ -140,6 +140,41 @@ class EmbeddingStoreTest {
     }
 
     @Test
+    fun indexAllSkipsVectorsThatAreAlreadyCurrent() = runBlocking {
+        val memory = memory()
+        val memoryDao = FakeMemoryDao(mutableMapOf(memory.id to memory))
+        val embeddings = FakeMemoryEmbeddingDao()
+        val provider = FakeProvider()
+        val store = store(memoryDao, FakeSourceChunkDao(), embeddings, FakeChunkEmbeddingDao())
+        store.indexMemory(memory.id, MODEL, REVISION, EmbeddingText.memory(memory), floatArrayOf(0.6f, 0.8f))
+        val service = EmbeddingIndexingService(provider, memoryDao, FakeSourceChunkDao(), store)
+
+        val result = service.indexAll()
+
+        assertEquals(1, result.memoriesProcessed)
+        assertEquals(1, result.memoriesIndexed)
+        assertTrue("An unchanged embedding must not invoke ONNX again", provider.inputs.isEmpty())
+    }
+
+    @Test
+    fun indexAllReembedsOnlyWhenContentHashChanges() = runBlocking {
+        val memory = memory()
+        val memoryDao = FakeMemoryDao(mutableMapOf(memory.id to memory))
+        val embeddings = FakeMemoryEmbeddingDao()
+        val provider = FakeProvider()
+        val store = store(memoryDao, FakeSourceChunkDao(), embeddings, FakeChunkEmbeddingDao())
+        store.indexMemory(memory.id, MODEL, REVISION, EmbeddingText.memory(memory), floatArrayOf(0.6f, 0.8f))
+        memoryDao.items[memory.id] = memory.copy(content = "Changed")
+        val service = EmbeddingIndexingService(provider, memoryDao, FakeSourceChunkDao(), store)
+
+        val result = service.indexAll()
+
+        assertEquals(1, result.memoriesIndexed)
+        assertEquals(1, provider.inputs.size)
+        assertEquals("passage: A thought Changed", provider.inputs.single())
+    }
+
+    @Test
     fun indexAllPagesMemoriesAndChunksSkipsSensitiveAndReportsProgress() = runBlocking {
         val firstMemory = memory().copy(id = 7L, uuid = "memory-7", title = "Local models")
         val sensitiveMemory = memory(sensitive = true).copy(id = 8L, uuid = "memory-8")
@@ -290,6 +325,7 @@ class EmbeddingStoreTest {
     private class FakeSourceChunkDao(val items: MutableMap<String, SourceChunkEntity> = mutableMapOf()) : SourceChunkDao {
         override suspend fun findById(id: String): SourceChunkEntity? = items[id]
         override suspend fun findByIds(ids: List<String>): List<SourceChunkEntity> = ids.mapNotNull(items::get)
+        override suspend fun findEligibleByIds(ids: List<String>): List<SourceChunkEntity> = ids.mapNotNull(items::get)
         override suspend fun countReadyForEmbedding(): Int = items.size
         override suspend fun pageReadyForEmbedding(limit: Int, afterId: String): List<SourceChunkEntity> = items.values.filter { it.id > afterId }.sortedBy { it.id }.take(limit)
         override fun observeChunks(sourceId: String): Flow<List<SourceChunkEntity>> = emptyFlow()
@@ -308,6 +344,8 @@ class EmbeddingStoreTest {
             items.firstOrNull { it.memoryId == memoryId && it.modelId == modelId && it.modelRevision == modelRevision }
         override suspend fun findAllForModel(modelId: String, modelRevision: String) =
             items.filter { it.modelId == modelId && it.modelRevision == modelRevision }
+        override suspend fun findForMemories(modelId: String, modelRevision: String, memoryIds: List<Long>) =
+            items.filter { it.modelId == modelId && it.modelRevision == modelRevision && it.memoryId in memoryIds }
         override suspend fun findPageForModel(
             modelId: String, modelRevision: String, afterMemoryId: Long, limit: Int
         ) = items.filter {
@@ -328,6 +366,8 @@ class EmbeddingStoreTest {
             items.firstOrNull { it.chunkId == chunkId && it.modelId == modelId && it.modelRevision == modelRevision }
         override suspend fun findAllForModel(modelId: String, modelRevision: String) =
             items.filter { it.modelId == modelId && it.modelRevision == modelRevision }
+        override suspend fun findForChunks(modelId: String, modelRevision: String, chunkIds: List<String>) =
+            items.filter { it.modelId == modelId && it.modelRevision == modelRevision && it.chunkId in chunkIds }
         override suspend fun findPageForModel(
             modelId: String, modelRevision: String, afterChunkId: String, limit: Int
         ) = items.filter {
