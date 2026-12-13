@@ -493,7 +493,7 @@ fun EidosApp(
                         modelTestMessage = localModelTestMessage,
                         modelTestError = localModelTestError,
                         onTestModel = {
-                            if (localModelVerification?.isReady == true && !localModelTesting) {
+                            if (localModelVerification?.isReady == true && !localModelTesting && !localModelIndexing) {
                                 localModelTesting = true
                                 localModelTestMessage = null
                                 localModelTestError = null

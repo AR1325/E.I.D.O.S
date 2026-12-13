@@ -435,7 +435,7 @@ internal fun EidosSourcesScreen(
                     }
                 }
                 if (modelVerification?.isReady == true && !isIndexing) {
-                    Button(onClick = onStartIndexing, enabled = !modelImporting) {
+                    Button(onClick = onStartIndexing, enabled = !modelImporting && !modelTesting) {
                         Text("Indexar recuerdos y documentos")
                     }
                 }
@@ -467,7 +467,7 @@ internal fun EidosSourcesScreen(
                     Text(modelError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
                 if (modelVerification?.isReady == true) {
-                    OutlinedButton(onClick = onTestModel, enabled = !modelImporting && !modelTesting) {
+                    OutlinedButton(onClick = onTestModel, enabled = !modelImporting && !modelTesting && !isIndexing) {
                         Text(if (modelTesting) "Probando motor CPU…" else "Probar motor CPU")
                     }
                 }
