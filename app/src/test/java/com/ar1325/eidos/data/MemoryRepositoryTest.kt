@@ -135,6 +135,36 @@ class MemoryRepositoryTest {
         assertTrue(revisions.items.value.any { it.revisionId == currentId })
     }
 
+    @Test
+    fun saveBatchPersistsAllNonBlankDraftsInOneTransaction() = runBlocking {
+        val dao = FakeMemoryDao()
+        val revisions = FakeMemoryRevisionDao()
+        var transactionCount = 0
+        val runner = object : TransactionRunner {
+            override suspend fun <T> withTransaction(block: suspend () -> T): T {
+                transactionCount += 1
+                return block()
+            }
+        }
+        val repository = MemoryRepository(dao, revisions, runner)
+
+        val ids = repository.saveBatch(
+            listOf(
+                MemoryDraft("Proyecto local", "Investigar modelos locales"),
+                MemoryDraft("NEXUS", "Una idea para mejorar el panel"),
+                MemoryDraft("   ", "  ")
+            )
+        )
+
+        assertEquals(2, ids.size)
+        assertEquals(2, dao.memories.value.size)
+        assertEquals(2, revisions.items.value.size)
+        assertEquals(1, transactionCount)
+        assertEquals(setOf("Proyecto local", "NEXUS"), dao.memories.value.map { it.title }.toSet())
+        assertTrue(dao.memories.value.all { memory ->
+            revisions.items.value.any { it.memoryId == memory.id && it.revisionId == memory.currentRevisionId }
+        })
+    }
     private fun repository(
         dao: FakeMemoryDao,
         revisions: FakeMemoryRevisionDao
