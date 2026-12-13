@@ -76,6 +76,7 @@ fun EidosApp(
     var destination by remember { mutableStateOf(EidosDestination.HOME) }
     var editingMemory by remember { mutableStateOf<MemoryEntity?>(null) }
     var connectionError by remember { mutableStateOf<String?>(null) }
+    var returnToGraphAfterConnections by remember { mutableStateOf(false) }
     var learningVisible by remember { mutableStateOf(false) }
     var correctionProposalId by remember { mutableStateOf<String?>(null) }
     var correctionNote by remember { mutableStateOf("") }
@@ -313,8 +314,15 @@ fun EidosApp(
                         relationships = graphRelationships,
                         onOpenMemory = { memory ->
                             editingMemory = memory
+                            returnToGraphAfterConnections = false
                             connectionError = null
                             editorVisible = true
+                        },
+                        onManageConnections = { memory ->
+                            editingMemory = memory
+                            returnToGraphAfterConnections = true
+                            connectionError = null
+                            connectionsVisible = true
                         }
                     )
                     EidosDestination.SOURCES -> EidosSourcesScreen(
@@ -570,7 +578,8 @@ fun EidosApp(
                 },
                 onDismiss = {
                     connectionsVisible = false
-                    editorVisible = editingMemory != null
+                    editorVisible = editingMemory != null && !returnToGraphAfterConnections
+                    returnToGraphAfterConnections = false
                     connectionError = null
                 }
             )
