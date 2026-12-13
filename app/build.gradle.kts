@@ -21,6 +21,10 @@ android {
         versionCode = 9
         versionName = "0.5.0-alpha09"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk {
+            // Keep the A55 arm64 build and the x86_64 CI emulator; omit unused 32-bit ABIs.
+            abiFilters += listOf("arm64-v8a", "x86_64")
+        }
     }
 
     buildFeatures {
