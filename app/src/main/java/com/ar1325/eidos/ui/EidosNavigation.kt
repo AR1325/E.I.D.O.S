@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.dp
 import com.ar1325.eidos.data.RetrievalResult
+import com.ar1325.eidos.data.LocalModelAssetVerification
 import com.ar1325.eidos.data.local.LearningProposalEntity
 import com.ar1325.eidos.data.local.MemoryEntity
 import com.ar1325.eidos.data.local.MemoryRelationshipEntity
@@ -372,13 +373,59 @@ internal fun EidosSourcesScreen(
     sources: List<SourceEntity>,
     importing: Boolean,
     onImport: () -> Unit,
-    onOpenSource: (SourceEntity) -> Unit
+    onOpenSource: (SourceEntity) -> Unit,
+    modelVerification: LocalModelAssetVerification?,
+    modelImporting: Boolean,
+    modelMessage: String?,
+    modelError: String?,
+    onChooseModel: () -> Unit,
+    onChooseTokenizer: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("BIBLIOTECA DE FUENTES", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
         Text("Documentos que alimentan tu memoria.", style = MaterialTheme.typography.titleMedium)
         Button(onClick = onImport, enabled = !importing) {
             Text(if (importing) "Importando…" else "Importar documento")
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("MOTOR SEMÁNTICO LOCAL", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                Text("Modelo y tokenizer instalados en el almacenamiento privado de EIDOS.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    when {
+                        modelVerification?.isReady == true -> "Paquete verificado · listo para inicializar"
+                        modelVerification == null -> "Comprobando archivos locales…"
+                        else -> "Faltan archivos o alguno no coincide con su hash."
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (modelVerification?.isReady == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onChooseModel, enabled = !modelImporting) {
+                        Text("Elegir modelo ONNX")
+                    }
+                    OutlinedButton(onClick = onChooseTokenizer, enabled = !modelImporting) {
+                        Text("Elegir tokenizer")
+                    }
+                }
+                if (modelImporting) {
+                    Text("Verificando e instalando archivo…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                }
+                if (!modelMessage.isNullOrBlank()) {
+                    Text(modelMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
+                if (!modelError.isNullOrBlank()) {
+                    Text(modelError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+                Text(
+                    "Archivos requeridos: onnx/model_quantized.onnx (118 MB) y tokenizer.json (17 MB). Descárgalos manualmente; EIDOS no realiza descargas ni necesita permiso de Internet. Cada archivo se verifica antes de reemplazar la copia privada.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
         if (sources.isEmpty()) {
             Text("Todavía no has importado fuentes.", color = MaterialTheme.colorScheme.onSurfaceVariant)
