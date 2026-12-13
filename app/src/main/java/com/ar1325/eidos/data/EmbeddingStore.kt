@@ -150,7 +150,7 @@ class EmbeddingStore(
         drafts: List<SourceChunkEmbeddingDraft>
     ): Int = transactionRunner.withTransaction {
         validateModelIdentity(modelId, modelRevision)
-        if (drafts.isEmpty()) return 0
+        if (drafts.isEmpty()) return@withTransaction 0
         drafts.forEach { validateVector(it.vector) }
         val currentChunks = drafts.map { it.chunkId }.distinct()
             .chunked(SQLITE_SAFE_BIND_LIMIT)
@@ -174,8 +174,9 @@ class EmbeddingStore(
             )
         }.distinctBy { it.chunkId }
         if (accepted.isNotEmpty()) sourceChunkEmbeddingDao.upsertAll(accepted)
-        return accepted.size
+        accepted.size
     }
+
     override suspend fun currentMemoryEmbeddings(
         modelId: String,
         modelRevision: String
