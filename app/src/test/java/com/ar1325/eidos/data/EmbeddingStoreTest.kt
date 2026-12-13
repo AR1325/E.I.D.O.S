@@ -124,6 +124,42 @@ class EmbeddingStoreTest {
     }
 
     @Test
+    fun indexAllPagesMemoriesAndChunksSkipsSensitiveAndReportsProgress() = runBlocking {
+        val firstMemory = memory().copy(id = 7L, uuid = "memory-7", title = "Local models")
+        val sensitiveMemory = memory(sensitive = true).copy(id = 8L, uuid = "memory-8")
+        val memoryDao = FakeMemoryDao(mutableMapOf(7L to firstMemory, 8L to sensitiveMemory))
+        val firstChunk = SourceChunkEntity(
+            id = "chunk-a", sourceId = "source-a", chunkIndex = 0,
+            content = "Document about local inference", charStart = 0, charEnd = 30, createdAt = 1L
+        )
+        val secondChunk = SourceChunkEntity(
+            id = "chunk-b", sourceId = "source-b", chunkIndex = 0,
+            content = "Document about memory graphs", charStart = 0, charEnd = 29, createdAt = 2L
+        )
+        val chunkDao = FakeSourceChunkDao(mapOf(firstChunk.id to firstChunk, secondChunk.id to secondChunk).toMutableMap())
+        val memoryEmbeddings = FakeMemoryEmbeddingDao()
+        val chunkEmbeddings = FakeChunkEmbeddingDao()
+        val provider = FakeProvider()
+        val store = store(memoryDao, chunkDao, memoryEmbeddings, chunkEmbeddings)
+        val service = EmbeddingIndexingService(provider, memoryDao, chunkDao, store)
+        val progress = mutableListOf<EmbeddingIndexProgress>()
+
+        val final = service.indexAll(batchSize = 1) { update -> progress += update }
+
+        assertEquals(1, final.memoriesTotal)
+        assertEquals(1, final.memoriesIndexed)
+        assertEquals(2, final.sourceChunksTotal)
+        assertEquals(2, final.sourceChunksIndexed)
+        assertEquals(3, final.totalProcessed)
+        assertTrue(final.isComplete)
+        assertEquals(1, memoryEmbeddings.items.size)
+        assertEquals(2, chunkEmbeddings.items.size)
+        assertTrue(progress.size >= 4)
+        assertEquals("passage: ", provider.inputs.first().take(9))
+        assertTrue(provider.inputs.none { it.contains("uuid-8") })
+    }
+
+    @Test
     fun differentModelRevisionsRemainSeparated() = runBlocking {
         val memory = memory()
         val embeddings = FakeMemoryEmbeddingDao()
