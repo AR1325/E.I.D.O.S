@@ -43,6 +43,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ar1325.eidos.data.MemoryKnowledgeRepository
+import com.ar1325.eidos.data.RetrievalRepository
+import com.ar1325.eidos.data.RetrievalResult
 import com.ar1325.eidos.data.MemoryRepository
 import com.ar1325.eidos.data.LearningProposalRepository
 import com.ar1325.eidos.data.SourceRepository
@@ -66,7 +68,8 @@ fun EidosApp(
     repository: MemoryRepository,
     knowledgeRepository: MemoryKnowledgeRepository,
     sourceRepository: SourceRepository,
-    learningProposalRepository: LearningProposalRepository
+    learningProposalRepository: LearningProposalRepository,
+    retrievalRepository: RetrievalRepository
 ) {
     var query by remember { mutableStateOf("") }
     var editorVisible by remember { mutableStateOf(false) }
@@ -80,6 +83,10 @@ fun EidosApp(
     var correctionProposalId by remember { mutableStateOf<String?>(null) }
     var correctionNote by remember { mutableStateOf("") }
     var learningError by remember { mutableStateOf<String?>(null) }
+    var retrievalQuery by remember { mutableStateOf("") }
+    var retrievalLoading by remember { mutableStateOf(false) }
+    var retrievalResult by remember { mutableStateOf<RetrievalResult?>(null) }
+    var retrievalError by remember { mutableStateOf<String?>(null) }
 
     val revisionsFlow = remember(editingMemory?.id) {
         editingMemory?.let { repository.observeRevisions(it.id) }
@@ -349,7 +356,49 @@ fun EidosApp(
                         },
                         onReviewDetails = { learningVisible = true }
                     )
-                    EidosDestination.CONVERSATION -> EidosConversationScreen()
+                    EidosDestination.CONVERSATION -> EidosConversationScreen(
+                        query = retrievalQuery,
+                        onQueryChange = { value ->
+                            retrievalQuery = value
+                            retrievalResult = null
+                            retrievalError = null
+                        },
+                        isSearching = retrievalLoading,
+                        result = retrievalResult,
+                        errorMessage = retrievalError,
+                        onSearch = {
+                            val requestedQuery = retrievalQuery.trim()
+                            if (requestedQuery.isNotBlank() && !retrievalLoading) {
+                                scope.launch {
+                                    retrievalLoading = true
+                                    retrievalError = null
+                                    try {
+                                        retrievalResult = retrievalRepository.search(requestedQuery)
+                                    } catch (error: Exception) {
+                                        retrievalError = error.message ?: "No se pudo buscar en la memoria local."
+                                    } finally {
+                                        retrievalLoading = false
+                                    }
+                                }
+                            }
+                        },
+                        onOpenMemory = { memory ->
+                            editingMemory = memory
+                            connectionError = null
+                            editorVisible = true
+                        },
+                        onOpenSource = { sourceId ->
+                            scope.launch {
+                                try {
+                                    selectedSource = sourceRepository.findSource(sourceId)
+                                    sourceEvidenceMessage = null
+                                    sourceEvidenceError = null
+                                } catch (error: Exception) {
+                                    sourceErrorMessage = error.message ?: "No se pudo abrir la fuente."
+                                }
+                            }
+                        }
+                    )
                 }
             }
         }
