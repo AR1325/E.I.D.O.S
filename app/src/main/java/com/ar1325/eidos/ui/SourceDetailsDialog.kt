@@ -63,8 +63,12 @@ fun SourceDetailsDialog(
                     Switch(checked = source.sensitive, onCheckedChange = onSetSensitive)
                 }
                 Text(
-                    "Cada fragmento conserva su rango de caracteres dentro del documento. " +
-                        "Puedes adjuntarlo a un recuerdo como evidencia sin copiarlo manualmente.",
+                    if (source.sensitive) {
+                        "Fuente sensible: puedes consultarla aquí, pero no copiar fragmentos como evidencia de otros recuerdos."
+                    } else {
+                        "Cada fragmento conserva su rango de caracteres dentro del documento. " +
+                            "Puedes adjuntarlo a un recuerdo como evidencia sin copiarlo manualmente."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -146,7 +150,7 @@ fun SourceDetailsDialog(
                                         onClick = {
                                             selectedMemoryId?.let { onAttachEvidence(it, chunk) }
                                         },
-                                        enabled = selectedMemoryId != null
+                                        enabled = selectedMemoryId != null && !source.sensitive
                                     ) {
                                         Text("Vincular como evidencia")
                                     }

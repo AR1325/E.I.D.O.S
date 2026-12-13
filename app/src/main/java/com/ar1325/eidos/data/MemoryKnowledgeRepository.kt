@@ -87,8 +87,10 @@ class MemoryKnowledgeRepository(
             "El recuerdo asociado no existe."
         }
         if (sourceId != null) {
-            require(sourceDao.findById(sourceId) != null) {
-                "La fuente asociada no existe."
+            val source = sourceDao.findById(sourceId)
+                ?: throw IllegalArgumentException("La fuente asociada no existe.")
+            require(!source.sensitive) {
+                "No se puede copiar evidencia de una fuente clasificada como sensible."
             }
         }
         require(evidenceType.isNotBlank()) { "El tipo de evidencia es obligatorio." }

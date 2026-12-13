@@ -118,6 +118,36 @@ class MemoryKnowledgeRepositoryTest {
         Unit
     }
 
+    @Test
+    fun evidenceCannotCopyExcerptFromSensitiveSource() = runBlocking {
+        val fixture = Fixture()
+        val memoryId = fixture.addMemory("Una afirmación")
+        val source = SourceEntity(
+            id = "private-source",
+            sourceType = "document",
+            displayName = "Privado",
+            originalUri = null,
+            mimeType = "text/plain",
+            sizeBytes = null,
+            sha256 = null,
+            capturedAt = null,
+            createdAt = 10L,
+            sensitive = true
+        )
+        fixture.sources.insert(source)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking {
+                fixture.repository.addEvidence(
+                    memoryId = memoryId,
+                    sourceId = source.id,
+                    evidenceType = "excerpt",
+                    excerpt = "Información sensible"
+                )
+            }
+        }
+    }
+
     private class Fixture {
         val memories = FakeMemoryDao()
         val sources = FakeSourceDao()
@@ -223,6 +253,11 @@ class MemoryKnowledgeRepositoryTest {
             items.asStateFlow()
         override suspend fun insert(evidence: MemoryEvidenceEntity) {
             items.value = items.value + evidence
+        }
+        override suspend fun deleteForSource(sourceId: String): Int {
+            val before = items.value.size
+            items.value = items.value.filterNot { it.sourceId == sourceId }
+            return before - items.value.size
         }
     }
 }
