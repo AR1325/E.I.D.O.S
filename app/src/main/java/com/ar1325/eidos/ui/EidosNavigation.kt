@@ -78,7 +78,8 @@ internal fun EidosBottomNavigation(
 internal fun EidosGraphScreen(
     memories: List<MemoryEntity>,
     relationships: List<MemoryRelationshipEntity>,
-    onOpenMemory: (MemoryEntity) -> Unit
+    onOpenMemory: (MemoryEntity) -> Unit,
+    onManageConnections: (MemoryEntity) -> Unit
 ) {
     val memoryById = memories.associateBy { it.id }
     val edges = relationships.filter {
@@ -279,6 +280,9 @@ internal fun EidosGraphScreen(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.secondary
                         )
+                        Button(onClick = { onManageConnections(selectedMemory) }) {
+                            Text("Gestionar conexiones")
+                        }
                         OutlinedButton(onClick = { onOpenMemory(selectedMemory) }) {
                             Text("Abrir recuerdo")
                         }
