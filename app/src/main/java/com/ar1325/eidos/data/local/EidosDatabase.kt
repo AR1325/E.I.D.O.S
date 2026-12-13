@@ -19,13 +19,14 @@ import java.util.UUID
         SourceChunkEntity::class,
         LearningProposalEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class EidosDatabase : RoomDatabase() {
     abstract fun memoryDao(): MemoryDao
     abstract fun sourceDao(): SourceDao
     abstract fun sourceChunkDao(): SourceChunkDao
+    abstract fun retrievalDao(): RetrievalDao
     abstract fun memoryRevisionDao(): MemoryRevisionDao
     abstract fun memoryRelationshipDao(): MemoryRelationshipDao
     abstract fun memoryEvidenceDao(): MemoryEvidenceDao
@@ -225,6 +226,12 @@ abstract class EidosDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                createSourceChunkSearchIndex(database)
+            }
+        }
+
         private fun createLegacyMemorySearchIndexV5(database: SupportSQLiteDatabase) {
             val usesFts5 = runCatching {
                 database.execSQL(
@@ -257,6 +264,64 @@ abstract class EidosDatabase : RoomDatabase() {
                     "INSERT INTO memories_fts(rowid, title, content) VALUES (new.id, new.title, new.content); END"
             )
             database.execSQL("INSERT INTO memories_fts(memories_fts) VALUES ('rebuild')")
+        }
+
+        fun rebuildSourceChunkSearchIndex(database: SupportSQLiteDatabase) {
+            database.execSQL("DROP TRIGGER IF EXISTS source_chunks_fts_insert")
+            database.execSQL("DROP TRIGGER IF EXISTS source_chunks_fts_update")
+            database.execSQL("DROP TRIGGER IF EXISTS source_chunks_fts_delete")
+            database.execSQL("DROP TABLE IF EXISTS source_chunks_fts")
+            createSourceChunkSearchIndex(database)
+        }
+
+        fun createSourceChunkSearchIndex(database: SupportSQLiteDatabase) {
+            val usesFts5 = runCatching {
+                database.execSQL(
+                    "CREATE VIRTUAL TABLE source_chunks_fts USING fts5(" +
+                        "content, content='source_chunks', content_rowid='rowid', " +
+                        "tokenize='unicode61 remove_diacritics 2')"
+                )
+            }.isSuccess
+
+            if (usesFts5) {
+                database.execSQL(
+                    "CREATE TRIGGER source_chunks_fts_insert AFTER INSERT ON source_chunks BEGIN " +
+                        "INSERT INTO source_chunks_fts(rowid, content) VALUES (new.rowid, new.content); END"
+                )
+                database.execSQL(
+                    "CREATE TRIGGER source_chunks_fts_delete AFTER DELETE ON source_chunks BEGIN " +
+                        "INSERT INTO source_chunks_fts(source_chunks_fts, rowid, content) " +
+                        "VALUES ('delete', old.rowid, old.content); END"
+                )
+                database.execSQL(
+                    "CREATE TRIGGER source_chunks_fts_update AFTER UPDATE OF content ON source_chunks BEGIN " +
+                        "INSERT INTO source_chunks_fts(source_chunks_fts, rowid, content) " +
+                        "VALUES ('delete', old.rowid, old.content); " +
+                        "INSERT INTO source_chunks_fts(rowid, content) VALUES (new.rowid, new.content); END"
+                )
+                database.execSQL("INSERT INTO source_chunks_fts(source_chunks_fts) VALUES ('rebuild')")
+            } else {
+                // Keep the FTS4 fallback self-contained for older Android SQLite builds.
+                database.execSQL(
+                    "CREATE VIRTUAL TABLE source_chunks_fts USING fts4(content, tokenize=unicode61)"
+                )
+                database.execSQL(
+                    "CREATE TRIGGER source_chunks_fts_insert AFTER INSERT ON source_chunks BEGIN " +
+                        "INSERT INTO source_chunks_fts(rowid, content) VALUES (new.rowid, new.content); END"
+                )
+                database.execSQL(
+                    "CREATE TRIGGER source_chunks_fts_delete AFTER DELETE ON source_chunks BEGIN " +
+                        "DELETE FROM source_chunks_fts WHERE docid = old.rowid; END"
+                )
+                database.execSQL(
+                    "CREATE TRIGGER source_chunks_fts_update AFTER UPDATE OF content ON source_chunks BEGIN " +
+                        "DELETE FROM source_chunks_fts WHERE docid = old.rowid; " +
+                        "INSERT INTO source_chunks_fts(rowid, content) VALUES (new.rowid, new.content); END"
+                )
+                database.execSQL(
+                    "INSERT INTO source_chunks_fts(rowid, content) SELECT rowid, content FROM source_chunks"
+                )
+            }
         }
 
         fun rebuildMemorySearchIndex(database: SupportSQLiteDatabase) {
