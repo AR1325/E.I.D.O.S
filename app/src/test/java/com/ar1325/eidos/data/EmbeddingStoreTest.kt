@@ -35,6 +35,7 @@ class EmbeddingStoreTest {
 
         memoryDao.items[memory.id] = memory.copy(content = "Contenido actualizado")
         assertTrue(store.currentMemoryEmbeddings(MODEL, REVISION).isEmpty())
+        assertTrue(memoryEmbeddings.items.isEmpty())
     }
 
     @Test
@@ -71,6 +72,20 @@ class EmbeddingStoreTest {
     }
 
     @Test
+    fun markingAnAlreadyIndexedMemorySensitivePurgesItsDerivedVectors() = runBlocking {
+        val memory = memory()
+        val dao = FakeMemoryDao(mutableMapOf(memory.id to memory))
+        val embeddings = FakeMemoryEmbeddingDao()
+        val store = store(dao, FakeSourceChunkDao(), embeddings, FakeChunkEmbeddingDao())
+        store.indexMemory(memory.id, MODEL, REVISION, "A thought\nOriginal content", floatArrayOf(1f, 0f))
+        assertEquals(1, embeddings.items.size)
+
+        dao.items[memory.id] = memory.copy(sensitive = true)
+        assertTrue(store.currentMemoryEmbeddings(MODEL, REVISION).isEmpty())
+        assertTrue(embeddings.items.isEmpty())
+    }
+
+    @Test
     fun sourceChunkEmbeddingIsSkippedAfterSourceTextChanges() = runBlocking {
         val chunk = SourceChunkEntity(
             id = "chunk-1",
@@ -90,6 +105,7 @@ class EmbeddingStoreTest {
         assertTrue(store.currentSourceChunkEmbeddings(MODEL, REVISION).single().vector.contentEquals(floatArrayOf(0f, 1f)))
         chunkDao.items[chunk.id] = chunk.copy(content = "Edited document fragment")
         assertTrue(store.currentSourceChunkEmbeddings(MODEL, REVISION).isEmpty())
+        assertTrue(chunkEmbeddings.items.isEmpty())
     }
 
     @Test
