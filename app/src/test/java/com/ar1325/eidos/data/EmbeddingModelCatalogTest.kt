@@ -23,6 +23,15 @@ class EmbeddingModelCatalogTest {
     }
 
     @Test
+    fun officialDownloadUrlsUseTheSamePinnedModelRevision() {
+        val revision = EmbeddingModelCatalog.MULTILINGUAL_E5_SMALL_REVISION
+        assertTrue(EmbeddingModelCatalog.MULTILINGUAL_E5_SMALL_MODEL_URL.contains("/$revision/onnx/model_quantized.onnx"))
+        assertTrue(EmbeddingModelCatalog.MULTILINGUAL_E5_SMALL_TOKENIZER_URL.contains("/$revision/tokenizer.json"))
+        assertTrue(EmbeddingModelCatalog.MULTILINGUAL_E5_SMALL_MODEL_URL.endsWith("?download=true"))
+        assertTrue(EmbeddingModelCatalog.MULTILINGUAL_E5_SMALL_TOKENIZER_URL.endsWith("?download=true"))
+    }
+
+    @Test
     fun verifierAcceptsExactFilesAndReportsChecksumMismatch() {
         val root = Files.createTempDirectory("eidos-model-verifier").toFile()
         try {
