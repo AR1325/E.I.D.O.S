@@ -15,7 +15,7 @@ import androidx.room.Index
             onDelete = ForeignKey.CASCADE
         )
     ],
-    indices = [Index(value = ["modelId", "modelRevision"])]
+    indices = [Index(value = ["modelId", "modelRevision", "memoryId"])]
 )
 data class MemoryEmbeddingEntity(
     val memoryId: Long,
@@ -40,7 +40,7 @@ data class MemoryEmbeddingEntity(
             onDelete = ForeignKey.CASCADE
         )
     ],
-    indices = [Index(value = ["modelId", "modelRevision"])]
+    indices = [Index(value = ["modelId", "modelRevision", "chunkId"])]
 )
 data class SourceChunkEmbeddingEntity(
     val chunkId: String,
