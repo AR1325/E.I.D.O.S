@@ -176,6 +176,49 @@ class EmbeddingStoreTest {
     }
 
     @Test
+    fun embeddingStoreReturnsStableKeysetPagesForMemoriesAndSourceChunks() = runBlocking {
+        val firstMemory = memory()
+        val secondMemory = memory().copy(id = 8L, uuid = "memory-8", title = "Second thought")
+        val memoryDao = FakeMemoryDao(
+            mutableMapOf(firstMemory.id to firstMemory, secondMemory.id to secondMemory)
+        )
+        val firstChunk = SourceChunkEntity(
+            id = "chunk-a", sourceId = "source-a", chunkIndex = 0,
+            content = "First source fragment", charStart = 0, charEnd = 22, createdAt = 1L
+        )
+        val secondChunk = SourceChunkEntity(
+            id = "chunk-b", sourceId = "source-b", chunkIndex = 0,
+            content = "Second source fragment", charStart = 0, charEnd = 23, createdAt = 2L
+        )
+        val chunkDao = FakeSourceChunkDao(
+            mutableMapOf(firstChunk.id to firstChunk, secondChunk.id to secondChunk)
+        )
+        val store = store(memoryDao, chunkDao, FakeMemoryEmbeddingDao(), FakeChunkEmbeddingDao())
+        store.indexMemory(firstMemory.id, MODEL, REVISION, EmbeddingText.memory(firstMemory), floatArrayOf(1f, 0f))
+        store.indexMemory(secondMemory.id, MODEL, REVISION, EmbeddingText.memory(secondMemory), floatArrayOf(0f, 1f))
+        store.indexSourceChunk(firstChunk.id, MODEL, REVISION, EmbeddingText.sourceChunk(firstChunk), floatArrayOf(1f, 0f))
+        store.indexSourceChunk(secondChunk.id, MODEL, REVISION, EmbeddingText.sourceChunk(secondChunk), floatArrayOf(0f, 1f))
+
+        val memoryPage1 = store.currentMemoryEmbeddingsPage(MODEL, REVISION, 0L, 1)
+        val memoryPage2 = store.currentMemoryEmbeddingsPage(
+            MODEL, REVISION, checkNotNull(memoryPage1.nextAfterId), 1
+        )
+        val chunkPage1 = store.currentSourceChunkEmbeddingsPage(MODEL, REVISION, "", 1)
+        val chunkPage2 = store.currentSourceChunkEmbeddingsPage(
+            MODEL, REVISION, checkNotNull(chunkPage1.nextAfterId), 1
+        )
+
+        assertEquals(listOf(7L), memoryPage1.items.map { it.memory.id })
+        assertTrue(memoryPage1.hasMore)
+        assertEquals(listOf(8L), memoryPage2.items.map { it.memory.id })
+        assertFalse(memoryPage2.hasMore)
+        assertEquals(listOf("chunk-a"), chunkPage1.items.map { it.chunk.id })
+        assertTrue(chunkPage1.hasMore)
+        assertEquals(listOf("chunk-b"), chunkPage2.items.map { it.chunk.id })
+        assertFalse(chunkPage2.hasMore)
+    }
+
+    @Test
     fun differentModelRevisionsRemainSeparated() = runBlocking {
         val memory = memory()
         val embeddings = FakeMemoryEmbeddingDao()
