@@ -49,10 +49,16 @@ class EmbeddingStore(
         validateVector(vector)
         val memory = memoryDao.findById(memoryId)
             ?: throw IllegalArgumentException("El recuerdo ya no existe.")
-        require(!memory.sensitive) { "Los recuerdos sensibles no se indexan semánticamente." }
+        if (memory.sensitive) {
+            memoryEmbeddingDao.deleteForMemory(memory.id)
+            throw IllegalArgumentException("Los recuerdos sensibles no se indexan semánticamente.")
+        }
         val currentText = memoryText(memory)
-        require(EmbeddingText.canonical(sourceTextSnapshot) == currentText) {
-            "El recuerdo cambió mientras se generaba el vector. Vuelve a indexarlo."
+        if (EmbeddingText.canonical(sourceTextSnapshot) != currentText) {
+            memoryEmbeddingDao.deleteForMemory(memory.id)
+            throw IllegalArgumentException(
+                "El recuerdo cambió mientras se generaba el vector. Vuelve a indexarlo."
+            )
         }
         memoryEmbeddingDao.upsert(
             MemoryEmbeddingEntity(
@@ -80,8 +86,9 @@ class EmbeddingStore(
         val chunk = sourceChunkDao.findById(chunkId)
             ?: throw IllegalArgumentException("El fragmento de origen ya no existe.")
         val currentText = chunkText(chunk)
-        require(EmbeddingText.canonical(sourceTextSnapshot) == currentText) {
-            "El fragmento cambió mientras se generaba el vector. Vuelve a indexarlo."
+        if (EmbeddingText.canonical(sourceTextSnapshot) != currentText) {
+            sourceChunkEmbeddingDao.deleteForChunk(chunk.id)
+            throw IllegalArgumentException("El fragmento cambió mientras se generaba el vector. Vuelve a indexarlo.")
         }
         sourceChunkEmbeddingDao.upsert(
             SourceChunkEmbeddingEntity(
@@ -111,9 +118,15 @@ class EmbeddingStore(
             .associateBy { it.id }
         val accepted = drafts.mapNotNull { draft ->
             val memory = currentMemories[draft.memoryId] ?: return@mapNotNull null
-            if (memory.sensitive) return@mapNotNull null
+            if (memory.sensitive) {
+                memoryEmbeddingDao.deleteForMemory(memory.id)
+                return@mapNotNull null
+            }
             val currentText = memoryText(memory)
-            if (EmbeddingText.canonical(draft.sourceTextSnapshot) != currentText) return@mapNotNull null
+            if (EmbeddingText.canonical(draft.sourceTextSnapshot) != currentText) {
+                memoryEmbeddingDao.deleteForMemory(memory.id)
+                return@mapNotNull null
+            }
             MemoryEmbeddingEntity(
                 memoryId = memory.id,
                 modelId = modelId,
@@ -143,7 +156,10 @@ class EmbeddingStore(
         val accepted = drafts.mapNotNull { draft ->
             val chunk = currentChunks[draft.chunkId] ?: return@mapNotNull null
             val currentText = chunkText(chunk)
-            if (EmbeddingText.canonical(draft.sourceTextSnapshot) != currentText) return@mapNotNull null
+            if (EmbeddingText.canonical(draft.sourceTextSnapshot) != currentText) {
+                sourceChunkEmbeddingDao.deleteForChunk(chunk.id)
+                return@mapNotNull null
+            }
             SourceChunkEmbeddingEntity(
                 chunkId = chunk.id,
                 modelId = modelId,
@@ -171,8 +187,14 @@ class EmbeddingStore(
 
         return storedEmbeddings.mapNotNull { stored ->
             val memory = memories[stored.memoryId] ?: return@mapNotNull null
-            if (memory.sensitive) return@mapNotNull null
-            if (EmbeddingVectorCodec.sha256(memoryText(memory)) != stored.contentHash) return@mapNotNull null
+            if (memory.sensitive) {
+                memoryEmbeddingDao.deleteForMemory(memory.id)
+                return@mapNotNull null
+            }
+            if (EmbeddingVectorCodec.sha256(memoryText(memory)) != stored.contentHash) {
+                memoryEmbeddingDao.deleteForMemory(memory.id)
+                return@mapNotNull null
+            }
             val vector = decodeOrSkip(stored.vectorData, stored.dimension) ?: return@mapNotNull null
             CurrentMemoryEmbedding(memory, vector)
         }
@@ -192,7 +214,10 @@ class EmbeddingStore(
 
         return storedEmbeddings.mapNotNull { stored ->
             val chunk = chunks[stored.chunkId] ?: return@mapNotNull null
-            if (EmbeddingVectorCodec.sha256(chunkText(chunk)) != stored.contentHash) return@mapNotNull null
+            if (EmbeddingVectorCodec.sha256(chunkText(chunk)) != stored.contentHash) {
+                sourceChunkEmbeddingDao.deleteForChunk(chunk.id)
+                return@mapNotNull null
+            }
             val vector = decodeOrSkip(stored.vectorData, stored.dimension) ?: return@mapNotNull null
             CurrentSourceChunkEmbedding(chunk, vector)
         }
