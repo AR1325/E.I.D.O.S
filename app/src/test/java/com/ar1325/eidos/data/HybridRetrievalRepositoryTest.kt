@@ -74,6 +74,69 @@ class HybridRetrievalRepositoryTest {
     }
 
     @Test
+    fun semanticSearchPagesCandidatesAndKeepsOnlyTheGlobalTopK() = runBlocking {
+        val all = (1L..130L).map { id ->
+            val vector = if (id == 130L) floatArrayOf(1f, 0f) else floatArrayOf(0f, 1f)
+            CurrentMemoryEmbedding(memory(id, "Recuerdo $id"), vector)
+        }
+        var memoryPageCalls = 0
+        var fullMemoryReads = 0
+        val pagedCandidates = object : SemanticEmbeddingCandidates {
+            override suspend fun currentMemoryEmbeddings(
+                modelId: String,
+                modelRevision: String
+            ): List<CurrentMemoryEmbedding> {
+                fullMemoryReads++
+                return all
+            }
+
+            override suspend fun currentSourceChunkEmbeddings(
+                modelId: String,
+                modelRevision: String
+            ): List<CurrentSourceChunkEmbedding> = emptyList()
+
+            override suspend fun currentMemoryEmbeddingsPage(
+                modelId: String,
+                modelRevision: String,
+                afterMemoryId: Long,
+                limit: Int
+            ): MemoryEmbeddingCandidatePage {
+                memoryPageCalls++
+                val remaining = all.filter { it.memory.id > afterMemoryId }
+                val items = remaining.take(limit)
+                return MemoryEmbeddingCandidatePage(
+                    items = items,
+                    nextAfterId = items.lastOrNull()?.memory?.id,
+                    hasMore = remaining.size > limit
+                )
+            }
+
+            override suspend fun currentSourceChunkEmbeddingsPage(
+                modelId: String,
+                modelRevision: String,
+                afterChunkId: String,
+                limit: Int
+            ) = SourceChunkEmbeddingCandidatePage(emptyList(), null, false)
+        }
+        val dao = FakeRetrievalDao(memories = all.map { it.memory })
+        val repository = HybridRetrievalRepository(
+            lexicalSearch = { RetrievalResult.empty(it) },
+            embedQuery = { floatArrayOf(1f, 0f) },
+            modelId = "test-model",
+            modelRevision = "r1",
+            semanticCandidates = pagedCandidates,
+            dao = dao
+        )
+
+        val result = repository.search("consulta", limit = 3)
+
+        assertEquals(3, memoryPageCalls)
+        assertEquals(0, fullMemoryReads)
+        assertEquals("memory:130", result.hits.first().candidate.stableKey)
+        assertEquals(3, result.hits.size)
+    }
+
+    @Test
     fun blankQueryReturnsEmptyWithoutCallingLexicalOrSemanticEngines() = runBlocking {
         var lexicalCalls = 0
         var semanticCalls = 0
