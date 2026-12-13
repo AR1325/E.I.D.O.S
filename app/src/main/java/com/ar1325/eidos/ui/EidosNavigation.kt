@@ -378,6 +378,10 @@ internal fun EidosSourcesScreen(
     modelImporting: Boolean,
     modelMessage: String?,
     modelError: String?,
+    modelTesting: Boolean,
+    modelTestMessage: String?,
+    modelTestError: String?,
+    onTestModel: () -> Unit,
     onChooseModel: () -> Unit,
     onChooseTokenizer: () -> Unit
 ) {
@@ -419,6 +423,17 @@ internal fun EidosSourcesScreen(
                 }
                 if (!modelError.isNullOrBlank()) {
                     Text(modelError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+                if (modelVerification?.isReady == true) {
+                    OutlinedButton(onClick = onTestModel, enabled = !modelImporting && !modelTesting) {
+                        Text(if (modelTesting) "Probando motor CPU…" else "Probar motor CPU")
+                    }
+                }
+                if (!modelTestMessage.isNullOrBlank()) {
+                    Text(modelTestMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
+                if (!modelTestError.isNullOrBlank()) {
+                    Text(modelTestError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
                 Text(
                     "Archivos requeridos: onnx/model_quantized.onnx (118 MB) y tokenizer.json (17 MB). Descárgalos manualmente; EIDOS no realiza descargas ni necesita permiso de Internet. Cada archivo se verifica antes de reemplazar la copia privada.",
