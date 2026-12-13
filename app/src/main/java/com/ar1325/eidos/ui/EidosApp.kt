@@ -48,6 +48,7 @@ import com.ar1325.eidos.data.LearningProposalRepository
 import com.ar1325.eidos.data.SourceRepository
 import com.ar1325.eidos.data.local.EpistemicStatuses
 import com.ar1325.eidos.data.local.MemoryEntity
+import com.ar1325.eidos.data.local.MemoryEvidenceEntity
 import com.ar1325.eidos.data.local.LearningProposalEntity
 import com.ar1325.eidos.data.local.ProposalStatuses
 import com.ar1325.eidos.data.local.MemoryRelationshipEntity
@@ -89,6 +90,11 @@ fun EidosApp(
         editingMemory?.let { knowledgeRepository.observeRelationships(it.id) }
     }
     val relationships by (relationshipsFlow ?: flowOf<List<MemoryRelationshipEntity>>(emptyList()))
+        .collectAsState(initial = emptyList())
+    val memoryEvidenceFlow = remember(editingMemory?.id) {
+        editingMemory?.let { knowledgeRepository.observeEvidence(it.id) }
+    }
+    val memoryEvidence by (memoryEvidenceFlow ?: flowOf<List<MemoryEvidenceEntity>>(emptyList()))
         .collectAsState(initial = emptyList())
     val graphRelationshipsFlow = remember { knowledgeRepository.observeAllRelationships() }
     val graphRelationships by graphRelationshipsFlow.collectAsState(initial = emptyList())
@@ -426,6 +432,7 @@ fun EidosApp(
         MemoryEditorDialog(
             memory = editingMemory,
             revisions = revisions,
+            evidence = memoryEvidence,
             relationshipCount = relationships.size,
             onShowHistory = {
                 editorVisible = false
@@ -796,6 +803,7 @@ private fun MemoryHistoryDialog(
 private fun MemoryEditorDialog(
     memory: MemoryEntity?,
     revisions: List<MemoryRevisionEntity>,
+    evidence: List<MemoryEvidenceEntity>,
     relationshipCount: Int,
     onShowHistory: () -> Unit,
     onShowConnections: () -> Unit,
@@ -839,6 +847,48 @@ private fun MemoryEditorDialog(
                         TextButton(onClick = onShowConnections) {
                             Text("Conexiones · " + relationshipCount)
                         }
+                    }
+                    Text(
+                        "EVIDENCIA · " + evidence.size,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                    if (evidence.isNotEmpty()) {
+                        LazyColumn(
+                            modifier = Modifier.heightIn(max = 126.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            items(evidence, key = { it.id }) { item ->
+                                Card(
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = MaterialTheme.colorScheme.surface
+                                    )
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Text(
+                                            item.evidenceType.replace('_', ' ').uppercase() +
+                                                " · " + item.epistemicStatus.uppercase(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
+                                        Text(
+                                            item.excerpt ?: item.note ?: item.locator ?: "Evidencia vinculada",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            maxLines = 3
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Text(
+                            "Todavía no hay evidencia vinculada.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
                 DropdownMenu(
