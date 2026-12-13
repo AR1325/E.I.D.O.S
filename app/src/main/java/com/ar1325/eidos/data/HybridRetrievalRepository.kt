@@ -3,7 +3,6 @@ package com.ar1325.eidos.data
 import com.ar1325.eidos.data.local.MemoryEntity
 import com.ar1325.eidos.data.local.MemoryRelationshipEntity
 import com.ar1325.eidos.data.local.RetrievalDao
-import com.ar1325.eidos.data.local.SourceChunkSearchRow
 
 sealed interface HybridRetrievalCandidate {
     val stableKey: String
