@@ -42,6 +42,8 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.dp
 import com.ar1325.eidos.data.RetrievalResult
+import com.ar1325.eidos.data.HybridRetrievalResult
+import com.ar1325.eidos.data.HybridRetrievalCandidate
 import com.ar1325.eidos.data.LocalModelAssetVerification
 import com.ar1325.eidos.data.local.LearningProposalEntity
 import com.ar1325.eidos.data.local.MemoryEntity
@@ -524,6 +526,10 @@ internal fun EidosConversationScreen(
     onQueryChange: (String) -> Unit,
     isSearching: Boolean,
     result: RetrievalResult?,
+    hybridResult: HybridRetrievalResult?,
+    hybridModeEnabled: Boolean,
+    hybridAvailable: Boolean,
+    onToggleHybridMode: () -> Unit,
     errorMessage: String?,
     onSearch: () -> Unit,
     onOpenMemory: (MemoryEntity) -> Unit,
@@ -552,15 +558,127 @@ internal fun EidosConversationScreen(
         ) {
             Text(if (isSearching) "Buscando…" else "Buscar contexto")
         }
+        if (hybridAvailable) {
+            OutlinedButton(onClick = onToggleHybridMode, enabled = !isSearching) {
+                Text(if (hybridModeEnabled) "Desactivar búsqueda híbrida" else "Probar búsqueda híbrida local")
+            }
+        }
         Text(
-            "La búsqueda combina texto indexado, evidencia documental y conexiones registradas. Todavía no genera respuestas ni recupera sinónimos por significado.",
+            if (hybridModeEnabled) {
+                "Modo experimental: combina coincidencias FTS y embeddings locales mediante fusión de rankings. Conserva la evidencia y las fuentes; no genera respuestas."
+            } else {
+                "La búsqueda combina texto indexado, evidencia documental y conexiones registradas. Todavía no recupera sinónimos por significado."
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         if (!errorMessage.isNullOrBlank()) {
             Text(errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         }
-        if (result != null) {
+        if (hybridResult != null) {
+            Text(
+                hybridResult.hits.size.toString() + " resultados fusionados · " +
+                    hybridResult.sourceLinkedMemories.size + " evidencias · " +
+                    hybridResult.relatedMemories.size + " conexiones",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary
+            )
+            if (hybridResult.isEmpty) {
+                Text("No encontramos coincidencias lexicales ni semánticas en el índice local.")
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    item {
+                        Text("RESULTADOS HÍBRIDOS · RRF", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                    }
+                    items(hybridResult.hits, key = { it.candidate.stableKey }) { hit ->
+                        when (val candidate = hit.candidate) {
+                            is HybridRetrievalCandidate.MemoryHit -> {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth().clickable { onOpenMemory(candidate.memory) },
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                ) {
+                                    Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Text(candidate.memory.title, style = MaterialTheme.typography.titleSmall)
+                                        Text(candidate.memory.content, style = MaterialTheme.typography.bodySmall, maxLines = 4, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(
+                                            candidate.memory.memoryType.replace('_', ' ').uppercase() + " · " + candidate.memory.epistemicStatus.uppercase(),
+                                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary
+                                        )
+                                        Text(
+                                            "RRF " + "%.4f".format(hit.fusedScore) +
+                                                " · " + (hit.lexicalRank?.let { "FTS #$it" } ?: "sin FTS") +
+                                                " · " + (hit.semanticRank?.let { "SEM #$it" } ?: "sin SEM") +
+                                                " · cos " + (hit.cosineSimilarity?.let { "%.3f".format(it) } ?: "—"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
+                                    }
+                                }
+                            }
+                            is HybridRetrievalCandidate.SourceHit -> {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth().clickable { onOpenSource(candidate.source.chunk.sourceId) },
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                ) {
+                                    Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Text(candidate.source.sourceName, style = MaterialTheme.typography.titleSmall)
+                                        Text(
+                                            "FRAGMENTO " + (candidate.source.chunk.chunkIndex + 1) + " · CARACTERES " +
+                                                candidate.source.chunk.charStart + "–" + candidate.source.chunk.charEnd,
+                                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary
+                                        )
+                                        Text(candidate.source.chunk.content, style = MaterialTheme.typography.bodySmall, maxLines = 5)
+                                        Text(
+                                            "RRF " + "%.4f".format(hit.fusedScore) +
+                                                " · " + (hit.lexicalRank?.let { "FTS #$it" } ?: "sin FTS") +
+                                                " · " + (hit.semanticRank?.let { "SEM #$it" } ?: "sin SEM") +
+                                                " · cos " + (hit.cosineSimilarity?.let { "%.3f".format(it) } ?: "—"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
+                                        Text("Abrir fuente", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (hybridResult.sourceLinkedMemories.isNotEmpty()) {
+                        item { Text("RECUERDOS RESPALDADOS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary) }
+                        items(hybridResult.sourceLinkedMemories, key = { "hybrid-evidence-" + it.id }) { memory ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth().clickable { onOpenMemory(memory) },
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                            ) { Column(Modifier.padding(12.dp)) { Text(memory.title, style = MaterialTheme.typography.titleSmall) } }
+                        }
+                    }
+                    if (hybridResult.relatedMemories.isNotEmpty()) {
+                        item { Text("CONTEXTO DEL GRAFO", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary) }
+                        items(hybridResult.relatedMemories, key = { "hybrid-related-" + it.id }) { memory ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth().clickable { onOpenMemory(memory) },
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                            ) { Column(Modifier.padding(12.dp)) { Text(memory.title, style = MaterialTheme.typography.titleSmall) } }
+                        }
+                    }
+                    if (hybridResult.relationships.isNotEmpty()) {
+                        item { Text("RELACIONES REGISTRADAS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary) }
+                        items(hybridResult.relationships, key = { "hybrid-edge-" + it.id }) { relationship ->
+                            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(
+                                        relationship.relationshipType.replace('_', ' ').lowercase() + " · " + relationship.status.uppercase(),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (result != null) {
             Text(
                 result.memoryMatches.size.toString() + " recuerdos · " +
                     result.sourceMatches.size + " fragmentos · " +
