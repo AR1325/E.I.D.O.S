@@ -184,6 +184,7 @@ class EmbeddingStoreTest {
     private class FakeMemoryDao(val items: MutableMap<Long, MemoryEntity>) : MemoryDao {
         override fun observeMemories(query: SupportSQLiteQuery): Flow<List<MemoryEntity>> = emptyFlow()
         override suspend fun findById(id: Long): MemoryEntity? = items[id]?.takeIf { it.deletedAt == null }
+        override suspend fun findByIds(ids: List<Long>): List<MemoryEntity> = ids.mapNotNull(items::get).filter { it.deletedAt == null }
         override suspend fun insert(memory: MemoryEntity): Long { items[memory.id] = memory; return memory.id }
         override suspend fun update(memory: MemoryEntity) { items[memory.id] = memory }
         override suspend fun delete(memory: MemoryEntity) { items.remove(memory.id) }
@@ -191,6 +192,7 @@ class EmbeddingStoreTest {
 
     private class FakeSourceChunkDao(val items: MutableMap<String, SourceChunkEntity> = mutableMapOf()) : SourceChunkDao {
         override suspend fun findById(id: String): SourceChunkEntity? = items[id]
+        override suspend fun findByIds(ids: List<String>): List<SourceChunkEntity> = ids.mapNotNull(items::get)
         override fun observeChunks(sourceId: String): Flow<List<SourceChunkEntity>> = emptyFlow()
         override suspend fun insertAll(chunks: List<SourceChunkEntity>) { chunks.forEach { items[it.id] = it } }
         override suspend fun deleteById(id: String): Int = if (items.remove(id) != null) 1 else 0

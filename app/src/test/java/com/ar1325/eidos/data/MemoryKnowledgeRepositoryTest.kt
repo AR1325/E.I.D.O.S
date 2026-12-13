@@ -165,6 +165,7 @@ class MemoryKnowledgeRepositoryTest {
 
         override fun observeMemories(query: SupportSQLiteQuery): Flow<List<MemoryEntity>> = items.asStateFlow()
         override suspend fun findById(id: Long): MemoryEntity? = items.value.firstOrNull { it.id == id }
+        override suspend fun findByIds(ids: List<Long>): List<MemoryEntity> = items.value.filter { it.id in ids }
         override suspend fun insert(memory: MemoryEntity): Long {
             val id = nextId++
             items.value = items.value + memory.copy(id = id)

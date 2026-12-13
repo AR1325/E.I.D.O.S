@@ -191,6 +191,9 @@ class MemoryRepositoryTest {
         override suspend fun findById(id: Long): MemoryEntity? =
             memories.value.firstOrNull { it.id == id }
 
+        override suspend fun findByIds(ids: List<Long>): List<MemoryEntity> =
+            memories.value.filter { it.id in ids }
+
         override suspend fun insert(memory: MemoryEntity): Long {
             val id = if (memory.id == 0L) nextId++ else memory.id
             memories.value = memories.value + memory.copy(id = id)
