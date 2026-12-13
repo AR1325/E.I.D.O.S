@@ -153,7 +153,11 @@ fun EidosApp(
     var localModelTestError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(localEmbeddingModelInstaller) {
-        localModelVerification = runCatching { localEmbeddingModelInstaller.verify() }.getOrNull()
+        try {
+            localModelVerification = localEmbeddingModelInstaller.verify()
+        } catch (error: Exception) {
+            localModelError = error.message ?: "No se pudo comprobar el paquete local."
+        }
     }
     val documentPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
