@@ -50,6 +50,7 @@ import com.ar1325.eidos.data.RetrievalRepository
 import com.ar1325.eidos.data.RetrievalResult
 import com.ar1325.eidos.data.MemoryRepository
 import com.ar1325.eidos.data.MemoryDraft
+import com.ar1325.eidos.data.parseCaptureBlocks
 import com.ar1325.eidos.data.LearningProposalRepository
 import com.ar1325.eidos.data.SourceRepository
 import com.ar1325.eidos.data.local.EpistemicStatuses
@@ -923,12 +924,7 @@ private fun CaptureBatchDialog(
     onSave: (List<String>) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val blocks = remember(rawText) {
-        rawText.trim()
-            .split(Regex("\\n[\\t ]*\\n+"))
-            .map { it.trim() }
-            .filter { it.isNotBlank() }
-    }
+    val blocks = remember(rawText) { parseCaptureBlocks(rawText) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
