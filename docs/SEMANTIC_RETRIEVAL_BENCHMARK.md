@@ -108,3 +108,22 @@ The storage and provider boundary are now present in the application branch:
 Still deliberately not implemented: an ONNX Runtime provider, tokenizer/model assets, background bulk indexing, vector candidate search, reciprocal-rank fusion or generated answer synthesis. The app does not yet perform semantic inference. Do not infer performance or retrieval-quality results from the storage tests.
 
 Model files must remain outside Git. Select an ARM-compatible, CPU-optimized E5 export only after measuring the exact artifact on the physical A55; a desktop-specific quantized file is not an acceptable substitute.
+
+## Model package installation path
+The first Android integration uses the pinned `Xenova/multilingual-e5-small` ONNX export and the Hugging Face tokenizer JSON. The expected model and tokenizer SHA-256 values are held in `EmbeddingModelCatalog`; upstream currently lists the quantized ONNX file at approximately 118 MB and `tokenizer.json` at approximately 17.1 MB.
+
+Installation is deliberately user-initiated:
+1. Download `onnx/model_quantized.onnx` and `tokenizer.json` from the pinned upstream revision using a browser or another trusted downloader.
+2. In the app, open **Fuentes → Motor semántico local** and select each file with Android's document picker.
+3. EIDOS streams each file to a temporary file in app-private storage, enforces a size limit, calculates SHA-256, and only replaces the installed asset after the hash matches.
+4. The provider factory verifies both assets again before creating an ONNX Runtime session. No model download is performed by the app.
+
+The default model directory is `files/models/multilingual-e5-small/`; the model path is `onnx/model_quantized.onnx` and the tokenizer path is `tokenizer.json`. The app has no broad storage permission or `INTERNET` permission for this workflow.
+
+## Android inference integration status
+- ONNX Runtime Android is pinned as a dependency. `AndroidOnnxEmbeddingProvider` lazily creates a sequential CPU session, batches tokenized input, performs attention-mask-aware mean pooling (or configured CLS pooling), L2-normalizes when requested, and exposes `unload()` to release the session.
+- `HuggingFaceJsonLocalTokenizer` parses the local `tokenizer.json` through SKaiNET's Hugging Face tokenizer frontend. It uses the tokenizer's declared padding token ID rather than relying on a guessed constant.
+- `EidosApplication.createSemanticIndexingService()` exposes an opt-in service only after the user has installed a verified package. The service does not start automatically at app launch.
+- The provider, local model installer and app UI are currently undergoing Android CI validation. A successful compile is not equivalent to a measured device benchmark.
+
+Still pending: a cancellable bulk-indexing worker, user-visible indexing progress, a query-facing hybrid search path connecting FTS + cosine + RRF, and actual latency / RAM / thermal measurements on the Galaxy A55. Until these are implemented and tested, the app's dependable retrieval path remains lexical + evidence + graph.
