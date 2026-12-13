@@ -3,6 +3,8 @@ package com.ar1325.eidos.data
 import com.ar1325.eidos.data.local.MemoryEntity
 import com.ar1325.eidos.data.local.MemoryRelationshipEntity
 import com.ar1325.eidos.data.local.RetrievalDao
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 sealed interface HybridRetrievalCandidate {
     val stableKey: String
@@ -87,9 +89,11 @@ class HybridRetrievalRepository(
             val page = semanticCandidates.currentMemoryEmbeddingsPage(
                 modelId, modelRevision, afterMemoryId, CANDIDATE_PAGE_SIZE
             )
-            mergePage(page.items.map { embedding ->
-                "memory:${embedding.memory.id}" to embedding.vector
-            })
+            withContext(Dispatchers.Default) {
+                mergePage(page.items.map { embedding ->
+                    "memory:${embedding.memory.id}" to embedding.vector
+                })
+            }
             if (!page.hasMore) break
             afterMemoryId = checkNotNull(page.nextAfterId) {
                 "La página semántica de recuerdos no devolvió un cursor."
@@ -101,9 +105,11 @@ class HybridRetrievalRepository(
             val page = semanticCandidates.currentSourceChunkEmbeddingsPage(
                 modelId, modelRevision, afterChunkId, CANDIDATE_PAGE_SIZE
             )
-            mergePage(page.items.map { embedding ->
-                "source:${embedding.chunk.id}" to embedding.vector
-            })
+            withContext(Dispatchers.Default) {
+                mergePage(page.items.map { embedding ->
+                    "source:${embedding.chunk.id}" to embedding.vector
+                })
+            }
             if (!page.hasMore) break
             afterChunkId = checkNotNull(page.nextAfterId) {
                 "La página semántica de fuentes no devolvió un cursor."
