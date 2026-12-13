@@ -10,6 +10,7 @@ import com.ar1325.eidos.data.MemoryRepository
 import com.ar1325.eidos.data.LearningProposalRepository
 import com.ar1325.eidos.data.RoomTransactionRunner
 import com.ar1325.eidos.data.SourceRepository
+import com.ar1325.eidos.data.RetrievalRepository
 import com.ar1325.eidos.data.local.EidosDatabase
 
 class EidosApplication : Application() {
@@ -23,6 +24,9 @@ class EidosApplication : Application() {
         private set
 
     lateinit var learningProposalRepository: LearningProposalRepository
+        private set
+
+    lateinit var retrievalRepository: RetrievalRepository
         private set
 
     override fun onCreate() {
@@ -76,6 +80,10 @@ class EidosApplication : Application() {
         learningProposalRepository = LearningProposalRepository(
             proposalDao = database.learningProposalDao(),
             memoryDao = database.memoryDao()
+        )
+
+        retrievalRepository = RetrievalRepository(
+            dao = database.retrievalDao()
         )
     }
 }
