@@ -1,0 +1,136 @@
+package com.ar1325.eidos.data
+
+import androidx.sqlite.db.SupportSQLiteQuery
+import com.ar1325.eidos.data.local.MemoryEntity
+import com.ar1325.eidos.data.local.MemoryRelationshipEntity
+import com.ar1325.eidos.data.local.RetrievalDao
+import com.ar1325.eidos.data.local.SourceChunkEntity
+import com.ar1325.eidos.data.local.SourceChunkSearchRow
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class HybridRetrievalRepositoryTest {
+    @Test
+    fun fusesLexicalAndSemanticResultsAndExpandsSourceEvidenceAndGraph() = runBlocking {
+        val lexicalMemory = memory(1L, "Coincidencia literal")
+        val semanticMemory = memory(2L, "Una idea sobre astronomía")
+        val evidenceMemory = memory(3L, "Nota respaldada por documento")
+        val graphNeighbor = memory(4L, "Proyecto relacionado")
+        val chunk = SourceChunkEntity(
+            id = "chunk-1", sourceId = "source-1", chunkIndex = 0,
+            content = "Observación astronómica", charStart = 0, charEnd = 24, createdAt = 10L
+        )
+        val relationship = relationship("edge-1", 2L, 4L)
+        val candidates = FakeCandidates(
+            memories = listOf(
+                CurrentMemoryEmbedding(lexicalMemory, floatArrayOf(0f, 1f)),
+                CurrentMemoryEmbedding(semanticMemory, floatArrayOf(1f, 0f))
+            ),
+            chunks = listOf(CurrentSourceChunkEmbedding(chunk, floatArrayOf(0.9f, 0.1f)))
+        )
+        val dao = FakeRetrievalDao(
+            sourceRows = listOf(SourceChunkSearchRow(chunk, "notes.md", "text/markdown")),
+            evidence = listOf(evidenceMemory),
+            relationships = listOf(relationship),
+            memories = listOf(graphNeighbor)
+        )
+        val lexical = RetrievalResult(
+            query = "astronomía",
+            memoryMatches = listOf(lexicalMemory),
+            sourceMatches = emptyList(),
+            sourceLinkedMemories = emptyList(),
+            relationships = emptyList(),
+            relatedMemories = emptyList()
+        )
+        val repository = HybridRetrievalRepository(
+            lexicalSearch = { lexical },
+            embedQuery = { floatArrayOf(1f, 0f) },
+            modelId = "test-model",
+            modelRevision = "r1",
+            semanticCandidates = candidates,
+            dao = dao
+        )
+
+        val result = repository.search("  astronomía  ")
+
+        assertEquals("astronomía", result.query)
+        assertEquals(3, result.hits.size)
+        assertEquals("memory:1", result.hits[0].candidate.stableKey)
+        assertEquals(1, result.hits[0].lexicalRank)
+        assertEquals(3, result.hits[0].semanticRank)
+        assertEquals("source:chunk-1", result.hits[1].candidate.stableKey)
+        val sourceHit = result.hits[1].candidate as HybridRetrievalCandidate.SourceHit
+        assertEquals("notes.md", sourceHit.source.sourceName)
+        assertEquals(chunk, sourceHit.source.chunk)
+        assertEquals("memory:2", result.hits[2].candidate.stableKey)
+        assertEquals(listOf(evidenceMemory), result.sourceLinkedMemories)
+        assertEquals(listOf(relationship), result.relationships)
+        assertEquals(listOf(graphNeighbor), result.relatedMemories)
+        assertNotNull(result.hits[1].cosineSimilarity)
+        assertTrue(dao.requestedSourceIds.contains("source-1"))
+    }
+
+    @Test
+    fun blankQueryReturnsEmptyWithoutCallingLexicalOrSemanticEngines() = runBlocking {
+        var lexicalCalls = 0
+        var semanticCalls = 0
+        val repository = HybridRetrievalRepository(
+            lexicalSearch = { lexicalCalls++; RetrievalResult.empty(it) },
+            embedQuery = { semanticCalls++; floatArrayOf(1f, 0f) },
+            modelId = "test-model",
+            modelRevision = "r1",
+            semanticCandidates = FakeCandidates(),
+            dao = FakeRetrievalDao()
+        )
+
+        val result = repository.search("   ")
+
+        assertTrue(result.isEmpty)
+        assertEquals(0, lexicalCalls)
+        assertEquals(0, semanticCalls)
+    }
+
+    private fun memory(id: Long, title: String) = MemoryEntity(
+        id = id, uuid = "uuid-$id", workspaceId = "default", memoryType = "note",
+        title = title, content = "Contenido", normalizedContent = title.lowercase(),
+        sourceId = null, epistemicStatus = "asserted", interpretationConfidence = null,
+        createdAt = 1L, updatedAt = 1L, recordedAt = 1L, validFrom = 1L, validTo = null,
+        currentRevisionId = null, deletedAt = null, sensitive = false
+    )
+
+    private fun relationship(id: String, from: Long, to: Long) = MemoryRelationshipEntity(
+        id = id, fromMemoryId = from, toMemoryId = to, relationshipType = "RELATED_TO",
+        status = "confirmed", createdBy = "user", createdAt = 1L, note = null
+    )
+
+    private class FakeCandidates(
+        private val memories: List<CurrentMemoryEmbedding> = emptyList(),
+        private val chunks: List<CurrentSourceChunkEmbedding> = emptyList()
+    ) : SemanticEmbeddingCandidates {
+        override suspend fun currentMemoryEmbeddings(modelId: String, modelRevision: String) = memories
+        override suspend fun currentSourceChunkEmbeddings(modelId: String, modelRevision: String) = chunks
+    }
+
+    private class FakeRetrievalDao(
+        private val sourceRows: List<SourceChunkSearchRow> = emptyList(),
+        private val evidence: List<MemoryEntity> = emptyList(),
+        private val relationships: List<MemoryRelationshipEntity> = emptyList(),
+        private val memories: List<MemoryEntity> = emptyList()
+    ) : RetrievalDao {
+        var requestedSourceIds: List<String> = emptyList()
+        override suspend fun searchMemories(query: SupportSQLiteQuery) = emptyList<MemoryEntity>()
+        override suspend fun searchSourceChunks(query: SupportSQLiteQuery) = emptyList<SourceChunkSearchRow>()
+        override suspend fun findSourceChunks(chunkIds: List<String>) = sourceRows.filter { it.chunk.id in chunkIds }
+        override suspend fun findMemoriesForSources(sourceIds: List<String>): List<MemoryEntity> {
+            requestedSourceIds = sourceIds
+            return evidence
+        }
+        override suspend fun findRelationships(memoryIds: List<Long>) = relationships.filter {
+            it.fromMemoryId in memoryIds || it.toMemoryId in memoryIds
+        }
+        override suspend fun findMemories(memoryIds: List<Long>) = memories.filter { it.id in memoryIds }
+    }
+}
