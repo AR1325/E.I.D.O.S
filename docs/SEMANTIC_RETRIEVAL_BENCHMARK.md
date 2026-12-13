@@ -143,7 +143,9 @@ Collect the tagged measurements:
 
 ```bash
 adb logcat -c
-adb logcat -s EIDOS_BENCH:I
+./gradlew :app:connectedDebugAndroidTest \\
+  -Pandroid.testInstrumentationRunnerArguments.class=com.ar1325.eidos.data.SemanticRetrievalBenchmarkTest
+adb logcat -d -s EIDOS_BENCH:I
 ```
 
 The test emits one `RESULT` line per corpus size. Keep the complete output with device model, Android build, app commit, and battery/thermal conditions. Do not compare runs taken under different thermal states as if they were equivalent.
@@ -169,7 +171,9 @@ Collect the measurements:
 
 ```bash
 adb logcat -c
-adb logcat -s EIDOS_ROOM_BENCH:I
+./gradlew :app:connectedDebugAndroidTest \\
+  -Pandroid.testInstrumentationRunnerArguments.class=com.ar1325.eidos.data.RoomSemanticRetrievalBenchmarkTest
+adb logcat -d -s EIDOS_ROOM_BENCH:I
 ```
 
 Preserve the full output with the device model, Android build, app commit, and battery/thermal conditions. This is an in-memory Room benchmark, not a disk-backed production benchmark. It gives a repeatable comparison of DAO, validation, decode and ranking overhead without mixing in unpredictable flash storage latency.
