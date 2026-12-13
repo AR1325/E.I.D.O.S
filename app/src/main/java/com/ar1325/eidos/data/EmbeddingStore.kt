@@ -28,6 +28,32 @@ data class SourceChunkEmbeddingDraft(
 interface SemanticEmbeddingCandidates {
     suspend fun currentMemoryEmbeddings(modelId: String, modelRevision: String): List<CurrentMemoryEmbedding>
     suspend fun currentSourceChunkEmbeddings(modelId: String, modelRevision: String): List<CurrentSourceChunkEmbedding>
+
+    suspend fun currentMemoryEmbeddingsPage(
+        modelId: String,
+        modelRevision: String,
+        afterMemoryId: Long,
+        limit: Int
+    ): List<CurrentMemoryEmbedding> =
+        currentMemoryEmbeddings(modelId, modelRevision)
+            .asSequence()
+            .filter { it.memory.id > afterMemoryId }
+            .sortedBy { it.memory.id }
+            .take(limit)
+            .toList()
+
+    suspend fun currentSourceChunkEmbeddingsPage(
+        modelId: String,
+        modelRevision: String,
+        afterChunkId: String,
+        limit: Int
+    ): List<CurrentSourceChunkEmbedding> =
+        currentSourceChunkEmbeddings(modelId, modelRevision)
+            .asSequence()
+            .filter { it.chunk.id > afterChunkId }
+            .sortedBy { it.chunk.id }
+            .take(limit)
+            .toList()
 }
 
 /** Stores only vectors that still match their canonical source text. */
@@ -240,6 +266,72 @@ class EmbeddingStore(
         }
     }
 
+    override suspend fun currentMemoryEmbeddingsPage(
+        modelId: String,
+        modelRevision: String,
+        afterMemoryId: Long,
+        limit: Int
+    ): List<CurrentMemoryEmbedding> = transactionRunner.withTransaction {
+        validateModelIdentity(modelId, modelRevision)
+        require(limit in 1..MAX_CANDIDATE_PAGE_SIZE) {
+            "El tamaño de página semántica debe estar entre 1 y $MAX_CANDIDATE_PAGE_SIZE."
+        }
+        val stored = memoryEmbeddingDao.findPageForModel(
+            modelId, modelRevision, afterMemoryId, limit
+        )
+        if (stored.isEmpty()) return@withTransaction emptyList()
+        val memories = stored.map { it.memoryId }.distinct()
+            .chunked(SQLITE_SAFE_BIND_LIMIT)
+            .flatMap { ids -> memoryDao.findByIds(ids) }
+            .associateBy { it.id }
+
+        stored.mapNotNull { embedding ->
+            val memory = memories[embedding.memoryId] ?: return@mapNotNull null
+            if (memory.sensitive) {
+                memoryEmbeddingDao.deleteForMemory(memory.id)
+                return@mapNotNull null
+            }
+            if (EmbeddingVectorCodec.sha256(memoryText(memory)) != embedding.contentHash) {
+                memoryEmbeddingDao.deleteForMemory(memory.id)
+                return@mapNotNull null
+            }
+            val vector = decodeOrSkip(embedding.vectorData, embedding.dimension)
+                ?: return@mapNotNull null
+            CurrentMemoryEmbedding(memory, vector)
+        }
+    }
+
+    override suspend fun currentSourceChunkEmbeddingsPage(
+        modelId: String,
+        modelRevision: String,
+        afterChunkId: String,
+        limit: Int
+    ): List<CurrentSourceChunkEmbedding> = transactionRunner.withTransaction {
+        validateModelIdentity(modelId, modelRevision)
+        require(limit in 1..MAX_CANDIDATE_PAGE_SIZE) {
+            "El tamaño de página semántica debe estar entre 1 y $MAX_CANDIDATE_PAGE_SIZE."
+        }
+        val stored = sourceChunkEmbeddingDao.findPageForModel(
+            modelId, modelRevision, afterChunkId, limit
+        )
+        if (stored.isEmpty()) return@withTransaction emptyList()
+        val chunks = stored.map { it.chunkId }.distinct()
+            .chunked(SQLITE_SAFE_BIND_LIMIT)
+            .flatMap { ids -> sourceChunkDao.findByIds(ids) }
+            .associateBy { it.id }
+
+        stored.mapNotNull { embedding ->
+            val chunk = chunks[embedding.chunkId] ?: return@mapNotNull null
+            if (EmbeddingVectorCodec.sha256(chunkText(chunk)) != embedding.contentHash) {
+                sourceChunkEmbeddingDao.deleteForChunk(chunk.id)
+                return@mapNotNull null
+            }
+            val vector = decodeOrSkip(embedding.vectorData, embedding.dimension)
+                ?: return@mapNotNull null
+            CurrentSourceChunkEmbedding(chunk, vector)
+        }
+    }
+
     private fun validateModelIdentity(modelId: String, modelRevision: String) {
         require(modelId.isNotBlank()) { "El identificador del modelo está vacío." }
         require(modelRevision.isNotBlank()) { "La revisión del modelo está vacía." }
@@ -260,5 +352,6 @@ class EmbeddingStore(
 
     private companion object {
         const val SQLITE_SAFE_BIND_LIMIT = 900
+        const val MAX_CANDIDATE_PAGE_SIZE = 128
     }
 }
