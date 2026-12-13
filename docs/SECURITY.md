@@ -42,7 +42,7 @@ No registrar contenido de memoria, documentos, prompts ni respuestas por defecto
 - Las versiones Gradle se declaran en el catálogo de versiones.
 - Dependabot revisa mensualmente dependencias Gradle y acciones de GitHub.
 - CI ejecuta Android Lint, Detekt (análisis estático Kotlin con hallazgos iniciales en modo de línea base), pruebas, migraciones y compilación.
-- CodeQL queda manualmente desactivado para PR/push mientras su extractor Java/Kotlin no acepte Kotlin 2.5.0. Detekt no reemplaza el análisis de seguridad de CodeQL; reactivar CodeQL cuando la herramienta lo soporte.
+- El workflow CodeQL se retiró temporalmente porque el extractor Java/Kotlin disponible falló al procesar Kotlin 2.5.0. Detekt no reemplaza las consultas de seguridad de CodeQL; reintroducir CodeQL cuando el extractor admita esta versión del compilador.
 - No subir pesos ONNX/GGUF, llaves, keystores ni archivos locales.
 - La protección de rama y los requisitos de aprobación deben configurarse en los ajustes de GitHub; no forman parte del código Android.
 
