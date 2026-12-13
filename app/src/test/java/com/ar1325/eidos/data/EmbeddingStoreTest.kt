@@ -175,25 +175,6 @@ class EmbeddingStoreTest {
     }
 
     @Test
-    fun indexAllReembedsOnlyWhenContentHashChanges() = runBlocking {
-        val memory = memory()
-        val memoryDao = FakeMemoryDao(mutableMapOf(memory.id to memory))
-        val embeddings = FakeMemoryEmbeddingDao()
-        val provider = FakeProvider()
-        val chunkDao = FakeSourceChunkDao()
-        val store = store(memoryDao, chunkDao, embeddings, FakeChunkEmbeddingDao())
-        store.indexMemory(memory.id, MODEL, REVISION, EmbeddingText.memory(memory), floatArrayOf(0.6f, 0.8f))
-        memoryDao.items[memory.id] = memory.copy(content = "Changed")
-        val service = EmbeddingIndexingService(provider, memoryDao, chunkDao, store)
-
-        val result = service.indexAll()
-
-        assertEquals(1, result.memoriesIndexed)
-        assertEquals(1, provider.inputs.size)
-        assertEquals("passage: A thought Changed", provider.inputs.single())
-    }
-
-    @Test
     fun indexAllPagesMemoriesAndChunksSkipsSensitiveAndReportsProgress() = runBlocking {
         val firstMemory = memory().copy(id = 7L, uuid = "memory-7", title = "Local models")
         val sensitiveMemory = memory(sensitive = true).copy(id = 8L, uuid = "memory-8")

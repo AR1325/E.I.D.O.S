@@ -312,7 +312,7 @@ abstract class EidosDatabase : RoomDatabase() {
                     "WHEN old.sensitive = 0 AND new.sensitive = 1 " +
                     "BEGIN DELETE FROM source_chunk_embeddings WHERE chunkId IN " +
                     "(SELECT id FROM source_chunks WHERE sourceId = new.id); " +
-                    "UPDATE memory_evidence SET excerpt = NULL WHERE sourceId = new.id; END"
+                    "UPDATE memory_evidence SET excerpt = NULL, note = NULL WHERE sourceId = new.id; END"
             )
         }
 

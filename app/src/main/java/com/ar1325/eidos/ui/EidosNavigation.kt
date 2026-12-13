@@ -346,7 +346,7 @@ internal fun EidosGraphScreen(
                         }
                     }
                 }
-                if (edges.isNotEmpty()) {
+                if (allEdges.isNotEmpty()) {
                     item {
                         Text(
                             "RELACIONES REGISTRADAS",
@@ -354,7 +354,7 @@ internal fun EidosGraphScreen(
                             color = MaterialTheme.colorScheme.secondary
                         )
                     }
-                    items(edges, key = { "edge-" + it.id }) { edge ->
+                    items(allEdges, key = { "edge-" + it.id }) { edge ->
                         val from = memoryById[edge.fromMemoryId]
                         val to = memoryById[edge.toMemoryId]
                         Card(

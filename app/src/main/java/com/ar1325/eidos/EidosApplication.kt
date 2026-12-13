@@ -93,8 +93,7 @@ class EidosApplication : Application() {
             modelId = descriptor.modelId,
             modelRevision = descriptor.modelRevision,
             semanticCandidates = embeddingStore,
-            dao = database.retrievalDao(),
-            unloadModel = indexingService::unload
+            dao = database.retrievalDao()
         )
     }
     override fun onCreate() {

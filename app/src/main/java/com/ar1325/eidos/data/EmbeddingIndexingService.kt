@@ -47,8 +47,8 @@ class EmbeddingIndexingService(
     }
 
     suspend fun indexSourceChunk(chunkId: String): Boolean {
-        val chunk = sourceChunkDao.findById(chunkId)
-            ?: throw IllegalArgumentException("El fragmento de origen ya no existe.")
+        val chunk = sourceChunkDao.findEligibleByIds(listOf(chunkId)).singleOrNull()
+            ?: throw IllegalArgumentException("El fragmento no existe, su fuente no está lista o está clasificada como sensible.")
 
         val sourceSnapshot = EmbeddingText.sourceChunk(chunk)
         val vector = embedSingle(model.passagePrefix + sourceSnapshot)
