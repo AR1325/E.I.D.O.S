@@ -330,6 +330,11 @@ class EmbeddingStoreTest {
         override suspend fun pageReadyForEmbedding(limit: Int, afterId: String): List<SourceChunkEntity> = items.values.filter { it.id > afterId }.sortedBy { it.id }.take(limit)
         override fun observeChunks(sourceId: String): Flow<List<SourceChunkEntity>> = emptyFlow()
         override suspend fun insertAll(chunks: List<SourceChunkEntity>) { chunks.forEach { items[it.id] = it } }
+        override suspend fun deleteForSource(sourceId: String): Int {
+            val matchingIds = items.values.filter { it.sourceId == sourceId }.map { it.id }
+            matchingIds.forEach(items::remove)
+            return matchingIds.size
+        }
         override suspend fun deleteById(id: String): Int = if (items.remove(id) != null) 1 else 0
     }
 
