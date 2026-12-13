@@ -66,36 +66,95 @@ class HybridRetrievalRepository(
             throw IllegalArgumentException("El vector de consulta está vacío o es nulo.")
         }
 
-        val memoryEmbeddings = semanticCandidates.currentMemoryEmbeddings(modelId, modelRevision)
-        val chunkEmbeddings = semanticCandidates.currentSourceChunkEmbeddings(modelId, modelRevision)
-        val sourceRows = chunkEmbeddings.map { it.chunk.id }.distinct()
-            .chunked(SQLITE_SAFE_BIND_LIMIT)
-            .flatMap { ids -> dao.findSourceChunks(ids) }
-            .associateBy { it.chunk.id }
+        val semanticLimit = minOf(MAX_SEMANTIC_CANDIDATES, limit * SEMANTIC_OVERSAMPLE)
+        val retainedVectors = linkedMapOf<String, FloatArray>()
 
-        val vectorCandidates = buildList<Pair<HybridRetrievalCandidate, FloatArray>> {
-            memoryEmbeddings.forEach { embedding ->
-                add(HybridRetrievalCandidate.MemoryHit(embedding.memory) to embedding.vector)
+        fun mergePage(page: List<Pair<String, FloatArray>>) {
+            if (page.isEmpty()) return
+            val merged = buildList<Pair<String, FloatArray>>(retainedVectors.size + page.size) {
+                retainedVectors.forEach { (key, vector) -> add(key to vector) }
+                addAll(page)
             }
-            chunkEmbeddings.forEach { embedding ->
-                val row = sourceRows[embedding.chunk.id] ?: return@forEach
-                add(
-                    HybridRetrievalCandidate.SourceHit(
-                        RetrievedSourceChunk(
-                            chunk = row.chunk,
-                            sourceName = row.sourceName,
-                            sourceMimeType = row.sourceMimeType
-                        )
-                    ) to embedding.vector
-                )
+            val ranked = SemanticVectorSearch.rank(queryVector, merged, semanticLimit)
+            val vectorsByKey = merged.associate { it.first to it.second }
+            retainedVectors.clear()
+            ranked.forEach { match ->
+                vectorsByKey[match.item]?.let { retainedVectors[match.item] = it }
             }
         }
 
-        val semanticRanked = SemanticVectorSearch.rank(
+        var afterMemoryId = 0L
+        while (true) {
+            val page = semanticCandidates.currentMemoryEmbeddingsPage(
+                modelId, modelRevision, afterMemoryId, CANDIDATE_PAGE_SIZE
+            )
+            mergePage(page.items.map { embedding ->
+                "memory:${embedding.memory.id}" to embedding.vector
+            })
+            if (!page.hasMore) break
+            afterMemoryId = checkNotNull(page.nextAfterId) {
+                "La página semántica de recuerdos no devolvió un cursor."
+            }
+        }
+
+        var afterChunkId = ""
+        while (true) {
+            val page = semanticCandidates.currentSourceChunkEmbeddingsPage(
+                modelId, modelRevision, afterChunkId, CANDIDATE_PAGE_SIZE
+            )
+            mergePage(page.items.map { embedding ->
+                "source:${embedding.chunk.id}" to embedding.vector
+            })
+            if (!page.hasMore) break
+            afterChunkId = checkNotNull(page.nextAfterId) {
+                "La página semántica de fuentes no devolvió un cursor."
+            }
+        }
+
+        val rankedKeys = SemanticVectorSearch.rank(
             queryVector = queryVector,
-            candidates = vectorCandidates,
-            limit = minOf(MAX_SEMANTIC_CANDIDATES, limit * SEMANTIC_OVERSAMPLE)
+            candidates = retainedVectors.entries.map { it.key to it.value },
+            limit = semanticLimit
         )
+        val selectedMemoryIds = rankedKeys.mapNotNull { match ->
+            match.item.takeIf { it.startsWith("memory:") }
+                ?.removePrefix("memory:")?.toLongOrNull()
+        }.distinct()
+        val selectedChunkIds = rankedKeys.mapNotNull { match ->
+            match.item.takeIf { it.startsWith("source:") }?.removePrefix("source:")
+        }.distinct()
+
+        val selectedMemories = selectedMemoryIds.chunked(SQLITE_SAFE_BIND_LIMIT)
+            .flatMap { ids -> if (ids.isEmpty()) emptyList() else dao.findMemories(ids) }
+            .associateBy { it.id }
+        val sourceRows = selectedChunkIds.chunked(SQLITE_SAFE_BIND_LIMIT)
+            .flatMap { ids -> if (ids.isEmpty()) emptyList() else dao.findSourceChunks(ids) }
+            .associateBy { it.chunk.id }
+
+        val semanticRanked = rankedKeys.mapNotNull { match ->
+            when {
+                match.item.startsWith("memory:") -> {
+                    val id = match.item.removePrefix("memory:").toLongOrNull()
+                    val memory = id?.let(selectedMemories::get) ?: return@mapNotNull null
+                    SemanticMatch(HybridRetrievalCandidate.MemoryHit(memory), match.similarity)
+                }
+                match.item.startsWith("source:") -> {
+                    val row = sourceRows[match.item.removePrefix("source:")]
+                        ?: return@mapNotNull null
+                    SemanticMatch(
+                        HybridRetrievalCandidate.SourceHit(
+                            RetrievedSourceChunk(
+                                chunk = row.chunk,
+                                sourceName = row.sourceName,
+                                sourceMimeType = row.sourceMimeType
+                            )
+                        ),
+                        match.similarity
+                    )
+                }
+                else -> null
+            }
+        }
         val lexicalMemoryCandidates: List<HybridRetrievalCandidate> =
             lexical.memoryMatches.map { HybridRetrievalCandidate.MemoryHit(it) }
         val lexicalSourceCandidates: List<HybridRetrievalCandidate> =
@@ -167,6 +226,7 @@ class HybridRetrievalRepository(
         const val MAX_LEXICAL_CANDIDATES = 80
         const val SEMANTIC_OVERSAMPLE = 4
         const val MAX_SEMANTIC_CANDIDATES = 100
+        const val CANDIDATE_PAGE_SIZE = 64
         const val MAX_LIMIT = 50
     }
 }
