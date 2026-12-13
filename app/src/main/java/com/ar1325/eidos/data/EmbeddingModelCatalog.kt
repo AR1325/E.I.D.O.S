@@ -32,6 +32,8 @@ data class LocalModelAssetVerification(
 /** Pinned, separately installed CPU benchmark package for the first multilingual E5 candidate. */
 object EmbeddingModelCatalog {
     const val MULTILINGUAL_E5_SMALL_REVISION = "761b726dd34fb83930e26aab4e9ac3899aa1fa78"
+    const val MULTILINGUAL_E5_SMALL_MODEL_URL = "https://huggingface.co/Xenova/multilingual-e5-small/resolve/$MULTILINGUAL_E5_SMALL_REVISION/onnx/model_quantized.onnx?download=true"
+    const val MULTILINGUAL_E5_SMALL_TOKENIZER_URL = "https://huggingface.co/Xenova/multilingual-e5-small/resolve/$MULTILINGUAL_E5_SMALL_REVISION/tokenizer.json?download=true"
 
     val multilingualE5Small = LocalEmbeddingModelPackage(
         descriptor = EmbeddingModelDescriptor(
