@@ -18,11 +18,8 @@ data class EmbeddingIndexProgress(
     val totalIndexed: Int get() = memoriesIndexed + sourceChunksIndexed
     val isComplete: Boolean get() = totalProcessed >= totalItems
 
-    private companion object {
-        const val DEFAULT_INDEX_BATCH_SIZE = 16
-        const val MAX_INDEX_BATCH_SIZE = 64
-    }
 }
+
 /** Coordinates local model inference with source freshness and embedding persistence checks. */
 class EmbeddingIndexingService(
     private val provider: LocalEmbeddingProvider,
@@ -155,6 +152,11 @@ class EmbeddingIndexingService(
     }
 
     suspend fun unload() = provider.unload()
+
+    private companion object {
+        const val DEFAULT_INDEX_BATCH_SIZE = 16
+        const val MAX_INDEX_BATCH_SIZE = 64
+    }
 
     private suspend fun embedSingle(input: String): FloatArray {
         val output = provider.embed(listOf(input))
