@@ -162,7 +162,7 @@ class MemoryMigrationTest {
             assertEquals("legacy.txt", retrieval.sourceMatches.single().sourceName)
             assertEquals(listOf(7L), retrieval.sourceLinkedMemories.map { it.id })
 
-            database.execSQL("DELETE FROM source_chunks WHERE id = ?", arrayOf("migration-chunk"))
+            assertEquals(1, database.sourceChunkDao().deleteById("migration-chunk"))
             database.query(
                 "SELECT rowid FROM source_chunks_fts WHERE source_chunks_fts MATCH ?",
                 arrayOf("\"prueba\"*")
