@@ -3,7 +3,6 @@ package com.ar1325.eidos.data
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
-import ai.onnxruntime.TensorInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -46,6 +45,7 @@ class AndroidOnnxEmbeddingProvider(
 
         mutex.withLock {
             val state = getOrCreateRuntime()
+            val coroutineContext = currentCoroutineContext()
             buildList(inputs.size) {
                 inputs.chunked(maxBatchSize).forEach { chunk ->
                     val encoded = chunk.map { text ->
@@ -56,7 +56,7 @@ class AndroidOnnxEmbeddingProvider(
                         }
                     }
                     val batch = OnnxBatchEncoder.encode(encoded, descriptor.padTokenId)
-                    currentCoroutineContext().ensureActive()
+                    coroutineContext.ensureActive()
                     addAll(runBatch(state, batch))
                     currentCoroutineContext().ensureActive()
                 }
