@@ -12,6 +12,11 @@ import com.ar1325.eidos.data.local.SourceChunkEntity
 data class CurrentMemoryEmbedding(val memory: MemoryEntity, val vector: FloatArray)
 data class CurrentSourceChunkEmbedding(val chunk: SourceChunkEntity, val vector: FloatArray)
 
+interface SemanticEmbeddingCandidates {
+    override suspend fun currentMemoryEmbeddings(modelId: String, modelRevision: String): List<CurrentMemoryEmbedding>
+    override suspend fun currentSourceChunkEmbeddings(modelId: String, modelRevision: String): List<CurrentSourceChunkEmbedding>
+}
+
 /**
  * Stores model-produced vectors and only returns entries whose source text still matches
  * the stored content hash. Sensitive memories are deliberately excluded.
@@ -21,7 +26,7 @@ class EmbeddingStore(
     private val sourceChunkDao: SourceChunkDao,
     private val memoryEmbeddingDao: MemoryEmbeddingDao,
     private val sourceChunkEmbeddingDao: SourceChunkEmbeddingDao
-) {
+) : SemanticEmbeddingCandidates {
     suspend fun indexMemory(
         memoryId: Long,
         modelId: String,

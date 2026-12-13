@@ -21,6 +21,13 @@ interface RetrievalDao {
     suspend fun searchSourceChunks(query: SupportSQLiteQuery): List<SourceChunkSearchRow>
 
     @Query(
+        "SELECT source_chunks.*, sources.displayName AS sourceName, sources.mimeType AS sourceMimeType " +
+            "FROM source_chunks INNER JOIN sources ON sources.id = source_chunks.sourceId " +
+            "WHERE sources.ingestionStatus = 'ready' AND source_chunks.id IN (:chunkIds)"
+    )
+    suspend fun findSourceChunks(chunkIds: List<String>): List<SourceChunkSearchRow>
+
+    @Query(
         "SELECT * FROM memory_relationships " +
             "WHERE status != 'rejected' AND " +
             "(fromMemoryId IN (:memoryIds) OR toMemoryId IN (:memoryIds)) " +
