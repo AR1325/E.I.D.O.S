@@ -19,21 +19,21 @@ The graph is generated from Room records:
 - Selecting a memory opens its real detail record.
 - A memory with no edges remains visible as an isolated node.
 
-The current spatial layout is a deterministic radial arrangement for compact screens. It is a readable first graph view, not yet a force-directed or zoomable canvas. Node positions are presentation-only; the underlying IDs and relationship types remain authoritative.
+The current spatial layout is a deterministic radial arrangement for compact screens. The canvas supports pinch zoom, drag-to-pan, tap selection, a selected-node preview and direct opening of the underlying memory record. From a selected node, the user can open the existing connection manager to create a confirmed relationship or review a proposed one. Node positions are presentation-only; the underlying IDs and relationship types remain authoritative.
 
 ## Full-text search
-Database schema version 5 introduces an external-content FTS index:
-- Primary engine: SQLite FTS5 with unicode61 and diacritic removal.
-- Compatibility path: FTS4 with the same table name when the device SQLite build does not expose FTS5.
-- Insert, update and delete triggers keep the index synchronized with memories.
-- Migration 4→5 builds the index from existing records.
-- New installations create the index after Room creates the base schema.
+Database schema version 6 maintains a local full-text index:
+- Primary engine: SQLite FTS5 with unicode61 and diacritic removal, using an external-content table backed by `memories`.
+- Compatibility path: FTS4 with a self-contained index when the device SQLite build does not expose FTS5. This duplicates indexed text but avoids stale-term behavior seen with external-content FTS4 on older Android SQLite builds.
+- Insert, update and delete triggers keep either index synchronized with memories.
+- Migration 4→5 creates the original index layout; migration 5→6 rebuilds it using the corrected FTS4 fallback while preserving all memory records.
+- New installations create the current index after Room creates the base schema.
 - Queries tokenize user input, quote each token and combine terms with AND; results remain filtered to non-deleted memories and sorted by update time.
 - Room observes the memories entity for reactive updates.
 
 This remains local SQLite search. It is not semantic or vector search, and it does not index imported source chunks yet. Semantic retrieval can be layered on later without replacing the source-of-truth database.
 
 ## Validation requirements
-- Instrumented migration test verifies that legacy memory content is indexed and that update triggers remove stale terms and add new terms.
+- Instrumented migration test exercises the 1→6 migration chain, verifies that the old index is rebuilt, old terms disappear after edits, new terms are indexed and deleted memories leave no search result.
 - CI must pass both unit tests and Android migration/install smoke tests before this work is considered validated.
 - Runtime behaviour must still be checked on the Galaxy A55, especially FTS5 availability and graph rendering performance.
