@@ -303,7 +303,10 @@ class EmbeddingStore(
             .associateBy { it.id }
 
         val items = stored.mapNotNull { embedding ->
-            val memory = memories[embedding.memoryId] ?: return@mapNotNull null
+            val memory = memories[embedding.memoryId] ?: run {
+                memoryEmbeddingDao.deleteForMemory(embedding.memoryId)
+                return@mapNotNull null
+            }
             if (memory.sensitive) {
                 memoryEmbeddingDao.deleteForMemory(memory.id)
                 return@mapNotNull null
