@@ -220,6 +220,15 @@ class MemoryKnowledgeRepositoryTest {
         override suspend fun insert(source: SourceEntity) {
             items.value = items.value + source
         }
+        override suspend fun update(source: SourceEntity) {
+            items.value = items.value.map { if (it.id == source.id) source else it }
+        }
+        override suspend fun deleteById(sourceId: String): Int {
+            val before = items.value.size
+            items.value = items.value.filterNot { it.id == sourceId }
+            return before - items.value.size
+        }
+        override suspend fun allPrivatePaths(): List<String> = items.value.mapNotNull { it.privatePath }
     }
 
     private class FakeRelationshipDao : MemoryRelationshipDao {

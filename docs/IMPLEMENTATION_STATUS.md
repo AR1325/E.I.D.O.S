@@ -17,7 +17,7 @@
 - Clasificación sensible de recuerdos con exclusión de FTS y embeddings.
 - Relaciones tipadas y propuestas con revisión explícita.
 - Importación de documentos UTF-8 al almacenamiento privado, hash SHA-256, deduplicación y fragmentación con offsets.
-- Clasificación sensible de fuentes; los documentos clasificados quedan excluidos de FTS y embeddings.
+- Clasificación sensible de fuentes; los documentos clasificados quedan excluidos de FTS y embeddings, y no pueden generar nuevos excerpts de evidencia.
 - Eliminación de fuentes con purga de evidencias, fragmentos, embeddings y el original privado.
 - Reconciliación de archivos huérfanos antiguos al iniciar la aplicación.
 - Biblioteca de fuentes y vinculación de fragmentos como evidencia.

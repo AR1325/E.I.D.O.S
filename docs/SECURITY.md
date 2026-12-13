@@ -14,7 +14,7 @@ Acceso no autorizado al dispositivo, exposición por logs o backups, permisos ex
 - Los modelos se seleccionan explícitamente y sus SHA-256 se verifican antes de instalarlos.
 - Memorias y fuentes pueden marcarse como sensibles.
 - El contenido sensible se excluye de FTS, indexación semántica y recuperación híbrida.
-- Cambiar una fuente a sensible purga vectores, términos FTS y excerpts de evidencia derivados.
+- Cambiar una fuente a sensible purga vectores, términos FTS y excerpts/notas de evidencia derivados; nuevas evidencias que intenten copiar contenido de una fuente sensible se rechazan.
 - Eliminar una fuente purga evidencias, fragmentos, embeddings e índices; después elimina el original privado.
 - Los archivos huérfanos antiguos se reconcilian durante el inicio.
 - Los modelos GGUF/ONNX se tratan como datos; no se ejecutan binarios descargados por la aplicación.
