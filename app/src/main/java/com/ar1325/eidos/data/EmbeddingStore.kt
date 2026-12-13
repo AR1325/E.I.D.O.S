@@ -66,6 +66,51 @@ class EmbeddingStore(
         override suspend fun <T> withTransaction(block: suspend () -> T): T = block()
     }
 ) : SemanticEmbeddingCandidates {
+    /** Returns only memories without a valid vector for this exact model revision and content. */
+    suspend fun memoriesNeedingEmbedding(
+        memories: List<MemoryEntity>,
+        modelId: String,
+        modelRevision: String,
+        dimension: Int
+    ): List<MemoryEntity> {
+        if (memories.isEmpty()) return emptyList()
+        validateModelIdentity(modelId, modelRevision)
+        require(dimension > 0)
+        val stored = memories.map { it.id }.distinct()
+            .chunked(SQLITE_SAFE_BIND_LIMIT)
+            .flatMap { ids -> memoryEmbeddingDao.findForMemories(modelId, modelRevision, ids) }
+            .associateBy { it.memoryId }
+        return memories.filter { memory ->
+            if (memory.sensitive || memory.deletedAt != null) return@filter false
+            val vector = stored[memory.id] ?: return@filter true
+            vector.dimension != dimension ||
+                vector.contentHash != EmbeddingVectorCodec.sha256(memoryText(memory)) ||
+                decodeOrSkip(vector.vectorData, vector.dimension) == null
+        }
+    }
+
+    /** Returns only ready, non-sensitive chunks without a valid current embedding. */
+    suspend fun sourceChunksNeedingEmbedding(
+        chunks: List<SourceChunkEntity>,
+        modelId: String,
+        modelRevision: String,
+        dimension: Int
+    ): List<SourceChunkEntity> {
+        if (chunks.isEmpty()) return emptyList()
+        validateModelIdentity(modelId, modelRevision)
+        require(dimension > 0)
+        val stored = chunks.map { it.id }.distinct()
+            .chunked(SQLITE_SAFE_BIND_LIMIT)
+            .flatMap { ids -> sourceChunkEmbeddingDao.findForChunks(modelId, modelRevision, ids) }
+            .associateBy { it.chunkId }
+        return chunks.filter { chunk ->
+            val current = stored[chunk.id] ?: return@filter true
+            current.dimension != dimension ||
+                current.contentHash != EmbeddingVectorCodec.sha256(chunkText(chunk)) ||
+                decodeOrSkip(current.vectorData, current.dimension) == null
+        }
+    }
+
     suspend fun indexMemory(
         memoryId: Long,
         modelId: String,
@@ -118,7 +163,7 @@ class EmbeddingStore(
         val failure = transactionRunner.withTransaction {
             validateModelIdentity(modelId, modelRevision)
             validateVector(vector)
-            val chunk = sourceChunkDao.findById(chunkId)
+            val chunk = sourceChunkDao.findEligibleByIds(listOf(chunkId)).singleOrNull()
             if (chunk == null) {
                 "El fragmento de origen ya no existe."
             } else {
@@ -193,7 +238,7 @@ class EmbeddingStore(
         drafts.forEach { validateVector(it.vector) }
         val currentChunks = drafts.map { it.chunkId }.distinct()
             .chunked(SQLITE_SAFE_BIND_LIMIT)
-            .flatMap { ids -> sourceChunkDao.findByIds(ids) }
+            .flatMap { ids -> sourceChunkDao.findEligibleByIds(ids) }
             .associateBy { it.id }
         val accepted = drafts.mapNotNull { draft ->
             val chunk = currentChunks[draft.chunkId] ?: return@mapNotNull null
@@ -252,7 +297,7 @@ class EmbeddingStore(
         if (storedEmbeddings.isEmpty()) return@withTransaction emptyList()
         val chunks = storedEmbeddings.map { it.chunkId }.distinct()
             .chunked(SQLITE_SAFE_BIND_LIMIT)
-            .flatMap { ids -> sourceChunkDao.findByIds(ids) }
+            .flatMap { ids -> sourceChunkDao.findEligibleByIds(ids) }
             .associateBy { it.id }
 
         storedEmbeddings.mapNotNull { stored ->
