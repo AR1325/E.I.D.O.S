@@ -127,3 +127,26 @@ Until these gates pass, EIDOS continues to treat lexical + evidence + graph retr
 - Unit and migration tests cover pagination, global top-K, mixed memory/source ranking, migration indexes and source readiness.
 
 No physical A55 benchmark or Spanish retrieval-quality result has been recorded yet. CI success does not substitute for these measurements. The Room schema JSON files are also not currently committed; generated schema export must be verified and then versioned from actual Room output.
+
+## Reproducing the ranking-only A55 benchmark
+
+The instrumentation test is `com.ar1325.eidos.data.SemanticRetrievalBenchmarkTest`. It deliberately runs only when `Build.MODEL` starts with `SM-A556`, so CI emulators skip it.
+
+With the repository checked out and the Galaxy A55 connected with USB debugging enabled:
+
+```bash
+./gradlew :app:connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=com.ar1325.eidos.data.SemanticRetrievalBenchmarkTest
+```
+
+Collect the tagged measurements:
+
+```bash
+adb logcat -c
+adb logcat -s EIDOS_BENCH:I
+```
+
+The test emits one `RESULT` line per corpus size. Keep the complete output with device model, Android build, app commit, and battery/thermal conditions. Do not compare runs taken under different thermal states as if they were equivalent.
+
+This benchmark measures only in-memory cosine ranking and the page-retention algorithm. It does not include Room cursor/query latency, BLOB decoding, ONNX query embedding, UI work, or source metadata resolution. A separate Room-backed end-to-end benchmark is required before making product performance claims.
+
