@@ -10,6 +10,7 @@ import com.ar1325.eidos.data.local.SourceDao
 import com.ar1325.eidos.data.local.SourceEntity
 import com.ar1325.eidos.data.local.RelationshipStatuses
 import com.ar1325.eidos.data.local.RelationshipTypes
+import androidx.sqlite.db.SupportSQLiteQuery
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -162,7 +163,7 @@ class MemoryKnowledgeRepositoryTest {
         private val items = MutableStateFlow<List<MemoryEntity>>(emptyList())
         private var nextId = 1L
 
-        override fun observeMemories(query: String): Flow<List<MemoryEntity>> = items.asStateFlow()
+        override fun observeMemories(query: SupportSQLiteQuery): Flow<List<MemoryEntity>> = items.asStateFlow()
         override suspend fun findById(id: Long): MemoryEntity? = items.value.firstOrNull { it.id == id }
         override suspend fun insert(memory: MemoryEntity): Long {
             val id = nextId++
@@ -190,6 +191,8 @@ class MemoryKnowledgeRepositoryTest {
 
     private class FakeRelationshipDao : MemoryRelationshipDao {
         val items = MutableStateFlow<List<MemoryRelationshipEntity>>(emptyList())
+        override fun observeAll(): Flow<List<MemoryRelationshipEntity>> = items.asStateFlow()
+
         override fun observeForMemory(memoryId: Long): Flow<List<MemoryRelationshipEntity>> =
             items.asStateFlow().map { values ->
                 values.filter { it.fromMemoryId == memoryId || it.toMemoryId == memoryId }
