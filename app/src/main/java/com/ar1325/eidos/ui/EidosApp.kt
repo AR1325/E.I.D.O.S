@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ar1325.eidos.data.MemoryKnowledgeRepository
 import com.ar1325.eidos.data.AndroidLocalEmbeddingModelInstaller
+import com.ar1325.eidos.data.EmbeddingIndexingService
 import com.ar1325.eidos.data.LocalModelAssetVerification
 import com.ar1325.eidos.data.RetrievalRepository
 import com.ar1325.eidos.data.RetrievalResult
@@ -78,7 +79,8 @@ fun EidosApp(
     sourceRepository: SourceRepository,
     learningProposalRepository: LearningProposalRepository,
     retrievalRepository: RetrievalRepository,
-    localEmbeddingModelInstaller: AndroidLocalEmbeddingModelInstaller
+    localEmbeddingModelInstaller: AndroidLocalEmbeddingModelInstaller,
+    createSemanticIndexingService: () -> EmbeddingIndexingService
 ) {
     var query by remember { mutableStateOf("") }
     var batchCaptureVisible by remember { mutableStateOf(false) }
@@ -146,6 +148,9 @@ fun EidosApp(
     var localModelImporting by remember { mutableStateOf(false) }
     var localModelMessage by remember { mutableStateOf<String?>(null) }
     var localModelError by remember { mutableStateOf<String?>(null) }
+    var localModelTesting by remember { mutableStateOf(false) }
+    var localModelTestMessage by remember { mutableStateOf<String?>(null) }
+    var localModelTestError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(localEmbeddingModelInstaller) {
         localModelVerification = runCatching { localEmbeddingModelInstaller.verify() }.getOrNull()
@@ -434,6 +439,31 @@ fun EidosApp(
                         modelImporting = localModelImporting,
                         modelMessage = localModelMessage,
                         modelError = localModelError,
+                        modelTesting = localModelTesting,
+                        modelTestMessage = localModelTestMessage,
+                        modelTestError = localModelTestError,
+                        onTestModel = {
+                            if (localModelVerification?.isReady == true && !localModelTesting) {
+                                localModelTesting = true
+                                localModelTestMessage = null
+                                localModelTestError = null
+                                scope.launch {
+                                    var indexingService: EmbeddingIndexingService? = null
+                                    val startNanos = System.nanoTime()
+                                    try {
+                                        indexingService = createSemanticIndexingService()
+                                        val vector = indexingService.embedQuery("Prueba local del motor semántico EIDOS")
+                                        val elapsedMillis = (System.nanoTime() - startNanos) / 1_000_000L
+                                        localModelTestMessage = "Inferencia CPU completada: " + vector.size + " dimensiones · " + elapsedMillis + " ms en la primera consulta."
+                                    } catch (error: Exception) {
+                                        localModelTestError = error.message ?: "No se pudo ejecutar el motor semántico local."
+                                    } finally {
+                                        runCatching { indexingService?.unload() }
+                                        localModelTesting = false
+                                    }
+                                }
+                            }
+                        },
                         onChooseModel = { modelAssetPicker.launch(arrayOf("application/octet-stream", "application/x-onnx", "*/*")) },
                         onChooseTokenizer = { tokenizerAssetPicker.launch(arrayOf("application/json", "text/plain", "*/*")) }
                     )
