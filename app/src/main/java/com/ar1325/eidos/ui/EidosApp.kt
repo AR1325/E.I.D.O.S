@@ -46,8 +46,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import com.ar1325.eidos.R
 import com.ar1325.eidos.ui.theme.EidosPalette
 import com.ar1325.eidos.ui.identity.EidosMark
@@ -1108,15 +1106,6 @@ private fun EmptyMemoryState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        if (!hasQuery) {
-            Image(
-                painter = painterResource(R.drawable.eidos_brand_lockup),
-                contentDescription = "EIDOS · Intelligence Application · A new framework for intelligence",
-                modifier = Modifier.width(108.dp).height(192.dp),
-                contentScale = ContentScale.Fit
-            )
-            Spacer(Modifier.size(14.dp))
-        }
         Text(
             if (hasQuery) "No encontramos coincidencias" else "Todavía no hay recuerdos",
             style = MaterialTheme.typography.titleMedium,
