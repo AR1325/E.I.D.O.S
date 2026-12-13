@@ -12,6 +12,18 @@ import com.ar1325.eidos.data.local.SourceChunkEntity
 data class CurrentMemoryEmbedding(val memory: MemoryEntity, val vector: FloatArray)
 data class CurrentSourceChunkEmbedding(val chunk: SourceChunkEntity, val vector: FloatArray)
 
+data class MemoryEmbeddingCandidatePage(
+    val items: List<CurrentMemoryEmbedding>,
+    val nextAfterId: Long?,
+    val hasMore: Boolean
+)
+
+data class SourceChunkEmbeddingCandidatePage(
+    val items: List<CurrentSourceChunkEmbedding>,
+    val nextAfterId: String?,
+    val hasMore: Boolean
+)
+
 data class MemoryEmbeddingDraft(
     val memoryId: Long,
     val sourceTextSnapshot: String,
@@ -34,26 +46,30 @@ interface SemanticEmbeddingCandidates {
         modelRevision: String,
         afterMemoryId: Long,
         limit: Int
-    ): List<CurrentMemoryEmbedding> =
-        currentMemoryEmbeddings(modelId, modelRevision)
+    ): MemoryEmbeddingCandidatePage {
+        val all = currentMemoryEmbeddings(modelId, modelRevision)
             .asSequence()
             .filter { it.memory.id > afterMemoryId }
             .sortedBy { it.memory.id }
-            .take(limit)
             .toList()
+        val items = all.take(limit)
+        return MemoryEmbeddingCandidatePage(items, items.lastOrNull()?.memory?.id, all.size > limit)
+    }
 
     suspend fun currentSourceChunkEmbeddingsPage(
         modelId: String,
         modelRevision: String,
         afterChunkId: String,
         limit: Int
-    ): List<CurrentSourceChunkEmbedding> =
-        currentSourceChunkEmbeddings(modelId, modelRevision)
+    ): SourceChunkEmbeddingCandidatePage {
+        val all = currentSourceChunkEmbeddings(modelId, modelRevision)
             .asSequence()
             .filter { it.chunk.id > afterChunkId }
             .sortedBy { it.chunk.id }
-            .take(limit)
             .toList()
+        val items = all.take(limit)
+        return SourceChunkEmbeddingCandidatePage(items, items.lastOrNull()?.chunk?.id, all.size > limit)
+    }
 }
 
 /** Stores only vectors that still match their canonical source text. */
@@ -219,7 +235,7 @@ class EmbeddingStore(
     override suspend fun currentMemoryEmbeddings(
         modelId: String,
         modelRevision: String
-    ): List<CurrentMemoryEmbedding> = transactionRunner.withTransaction {
+    ): MemoryEmbeddingCandidatePage = transactionRunner.withTransaction {
         validateModelIdentity(modelId, modelRevision)
         val storedEmbeddings = memoryEmbeddingDao.findAllForModel(modelId, modelRevision)
         if (storedEmbeddings.isEmpty()) return@withTransaction emptyList()
@@ -246,7 +262,7 @@ class EmbeddingStore(
     override suspend fun currentSourceChunkEmbeddings(
         modelId: String,
         modelRevision: String
-    ): List<CurrentSourceChunkEmbedding> = transactionRunner.withTransaction {
+    ): SourceChunkEmbeddingCandidatePage = transactionRunner.withTransaction {
         validateModelIdentity(modelId, modelRevision)
         val storedEmbeddings = sourceChunkEmbeddingDao.findAllForModel(modelId, modelRevision)
         if (storedEmbeddings.isEmpty()) return@withTransaction emptyList()
@@ -276,16 +292,17 @@ class EmbeddingStore(
         require(limit in 1..MAX_CANDIDATE_PAGE_SIZE) {
             "El tamaño de página semántica debe estar entre 1 y $MAX_CANDIDATE_PAGE_SIZE."
         }
-        val stored = memoryEmbeddingDao.findPageForModel(
-            modelId, modelRevision, afterMemoryId, limit
+        val fetched = memoryEmbeddingDao.findPageForModel(
+            modelId, modelRevision, afterMemoryId, limit + 1
         )
-        if (stored.isEmpty()) return@withTransaction emptyList()
+        if (fetched.isEmpty()) return@withTransaction MemoryEmbeddingCandidatePage(emptyList(), null, false)
+        val stored = fetched.take(limit)
         val memories = stored.map { it.memoryId }.distinct()
             .chunked(SQLITE_SAFE_BIND_LIMIT)
             .flatMap { ids -> memoryDao.findByIds(ids) }
             .associateBy { it.id }
 
-        stored.mapNotNull { embedding ->
+        val items = stored.mapNotNull { embedding ->
             val memory = memories[embedding.memoryId] ?: return@mapNotNull null
             if (memory.sensitive) {
                 memoryEmbeddingDao.deleteForMemory(memory.id)
@@ -299,6 +316,7 @@ class EmbeddingStore(
                 ?: return@mapNotNull null
             CurrentMemoryEmbedding(memory, vector)
         }
+        MemoryEmbeddingCandidatePage(items, stored.lastOrNull()?.memoryId, fetched.size > limit)
     }
 
     override suspend fun currentSourceChunkEmbeddingsPage(
@@ -311,16 +329,17 @@ class EmbeddingStore(
         require(limit in 1..MAX_CANDIDATE_PAGE_SIZE) {
             "El tamaño de página semántica debe estar entre 1 y $MAX_CANDIDATE_PAGE_SIZE."
         }
-        val stored = sourceChunkEmbeddingDao.findPageForModel(
-            modelId, modelRevision, afterChunkId, limit
+        val fetched = sourceChunkEmbeddingDao.findPageForModel(
+            modelId, modelRevision, afterChunkId, limit + 1
         )
-        if (stored.isEmpty()) return@withTransaction emptyList()
+        if (fetched.isEmpty()) return@withTransaction SourceChunkEmbeddingCandidatePage(emptyList(), null, false)
+        val stored = fetched.take(limit)
         val chunks = stored.map { it.chunkId }.distinct()
             .chunked(SQLITE_SAFE_BIND_LIMIT)
             .flatMap { ids -> sourceChunkDao.findByIds(ids) }
             .associateBy { it.id }
 
-        stored.mapNotNull { embedding ->
+        val items = stored.mapNotNull { embedding ->
             val chunk = chunks[embedding.chunkId] ?: return@mapNotNull null
             if (EmbeddingVectorCodec.sha256(chunkText(chunk)) != embedding.contentHash) {
                 sourceChunkEmbeddingDao.deleteForChunk(chunk.id)
@@ -330,6 +349,7 @@ class EmbeddingStore(
                 ?: return@mapNotNull null
             CurrentSourceChunkEmbedding(chunk, vector)
         }
+        SourceChunkEmbeddingCandidatePage(items, stored.lastOrNull()?.chunkId, fetched.size > limit)
     }
 
     private fun validateModelIdentity(modelId: String, modelRevision: String) {
