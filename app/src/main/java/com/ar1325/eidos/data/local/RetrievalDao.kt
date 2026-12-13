@@ -1,0 +1,33 @@
+package com.ar1325.eidos.data.local
+
+import androidx.room.Dao
+import androidx.room.Embedded
+import androidx.room.Query
+import androidx.room.RawQuery
+import androidx.sqlite.db.SupportSQLiteQuery
+
+data class SourceChunkSearchRow(
+    @Embedded val chunk: SourceChunkEntity,
+    val sourceName: String,
+    val sourceMimeType: String?
+)
+
+@Dao
+interface RetrievalDao {
+    @RawQuery
+    suspend fun searchMemories(query: SupportSQLiteQuery): List<MemoryEntity>
+
+    @RawQuery
+    suspend fun searchSourceChunks(query: SupportSQLiteQuery): List<SourceChunkSearchRow>
+
+    @Query(
+        "SELECT * FROM memory_relationships " +
+            "WHERE status != 'rejected' AND " +
+            "(fromMemoryId IN (:memoryIds) OR toMemoryId IN (:memoryIds)) " +
+            "ORDER BY createdAt DESC"
+    )
+    suspend fun findRelationships(memoryIds: List<Long>): List<MemoryRelationshipEntity>
+
+    @Query("SELECT * FROM memories WHERE id IN (:memoryIds) AND deletedAt IS NULL")
+    suspend fun findMemories(memoryIds: List<Long>): List<MemoryEntity>
+}
