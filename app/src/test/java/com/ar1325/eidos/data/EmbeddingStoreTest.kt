@@ -2,6 +2,8 @@ package com.ar1325.eidos.data
 
 import androidx.sqlite.db.SupportSQLiteQuery
 import com.ar1325.eidos.data.local.MemoryDao
+import com.ar1325.eidos.data.LocalEmbeddingProvider
+import com.ar1325.eidos.data.EmbeddingModelDescriptor
 import com.ar1325.eidos.data.local.MemoryEmbeddingDao
 import com.ar1325.eidos.data.local.MemoryEmbeddingEntity
 import com.ar1325.eidos.data.local.MemoryEntity
@@ -92,6 +94,37 @@ class EmbeddingStoreTest {
     }
 
     @Test
+    fun indexingServiceAppliesModelPrefixesAndPersistsQueryCompatibleVectors() = runBlocking {
+        val memory = memory()
+        val memoryDao = FakeMemoryDao(mutableMapOf(memory.id to memory))
+        val chunkDao = FakeSourceChunkDao()
+        val memoryEmbeddings = FakeMemoryEmbeddingDao()
+        val provider = FakeProvider()
+        val store = store(memoryDao, chunkDao, memoryEmbeddings, FakeChunkEmbeddingDao())
+        val service = EmbeddingIndexingService(provider, memoryDao, chunkDao, store)
+
+        assertTrue(service.indexMemory(memory.id))
+        val queryVector = service.embedQuery("  ¿Dónde quedó el proyecto?  ")
+
+        assertEquals("passage: A thought Original content", provider.inputs[0])
+        assertEquals("query: ¿Dónde quedó el proyecto?", provider.inputs[1])
+        assertTrue(queryVector.contentEquals(floatArrayOf(0.6f, 0.8f)))
+        assertTrue(store.currentMemoryEmbeddings(provider.descriptor.modelId, provider.descriptor.modelRevision).isNotEmpty())
+    }
+
+    @Test
+    fun indexingServiceSkipsSensitiveMemoriesBeforeModelInvocation() = runBlocking {
+        val memory = memory(sensitive = true)
+        val dao = FakeMemoryDao(mutableMapOf(memory.id to memory))
+        val provider = FakeProvider()
+        val store = store(dao, FakeSourceChunkDao(), FakeMemoryEmbeddingDao(), FakeChunkEmbeddingDao())
+        val service = EmbeddingIndexingService(provider, dao, FakeSourceChunkDao(), store)
+
+        assertFalse(service.indexMemory(memory.id))
+        assertTrue(provider.inputs.isEmpty())
+    }
+
+    @Test
     fun differentModelRevisionsRemainSeparated() = runBlocking {
         val memory = memory()
         val embeddings = FakeMemoryEmbeddingDao()
@@ -132,6 +165,22 @@ class EmbeddingStoreTest {
         deletedAt = null,
         sensitive = sensitive
     )
+
+    private class FakeProvider : LocalEmbeddingProvider {
+        override val descriptor = EmbeddingModelDescriptor(
+            modelId = "eidos-test-model",
+            modelRevision = "test-revision-1",
+            dimension = 2,
+            maxSequenceTokens = 512,
+            queryPrefix = "query: ",
+            passagePrefix = "passage: "
+        )
+        val inputs = mutableListOf<String>()
+        override suspend fun embed(inputs: List<String>): List<FloatArray> {
+            this.inputs += inputs
+            return inputs.map { floatArrayOf(0.6f, 0.8f) }
+        }
+    }
 
     private class FakeMemoryDao(val items: MutableMap<Long, MemoryEntity>) : MemoryDao {
         override fun observeMemories(query: SupportSQLiteQuery): Flow<List<MemoryEntity>> = emptyFlow()
