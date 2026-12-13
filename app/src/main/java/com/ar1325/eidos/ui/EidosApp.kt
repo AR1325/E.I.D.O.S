@@ -154,8 +154,8 @@ fun EidosApp(
                 onSelect = { destination = it }
             )
         },
-        floatingActionButton = if (destination == EidosDestination.HOME) {
-            {
+        floatingActionButton = {
+            if (destination == EidosDestination.HOME) {
                 FloatingActionButton(
                     onClick = {
                         editingMemory = null
@@ -167,7 +167,7 @@ fun EidosApp(
                     Text("+", style = MaterialTheme.typography.headlineMedium)
                 }
             }
-        } else null
+        }
     ) { padding ->
         Column(
             modifier = Modifier
