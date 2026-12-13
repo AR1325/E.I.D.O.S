@@ -66,8 +66,14 @@ interface SourceChunkEmbeddingDao {
     suspend fun findAllForModel(modelId: String, modelRevision: String): List<SourceChunkEmbeddingEntity>
 
     @Query(
-        "SELECT * FROM source_chunk_embeddings WHERE modelId = :modelId AND modelRevision = :modelRevision " +
-            "AND chunkId > :afterChunkId ORDER BY chunkId LIMIT :limit"
+        "SELECT source_chunk_embeddings.* FROM source_chunk_embeddings " +
+            "INNER JOIN source_chunks ON source_chunks.id = source_chunk_embeddings.chunkId " +
+            "INNER JOIN sources ON sources.id = source_chunks.sourceId " +
+            "WHERE source_chunk_embeddings.modelId = :modelId " +
+            "AND source_chunk_embeddings.modelRevision = :modelRevision " +
+            "AND sources.ingestionStatus = 'ready' " +
+            "AND source_chunk_embeddings.chunkId > :afterChunkId " +
+            "ORDER BY source_chunk_embeddings.chunkId LIMIT :limit"
     )
     suspend fun findPageForModel(
         modelId: String,
