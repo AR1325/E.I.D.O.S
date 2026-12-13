@@ -19,7 +19,8 @@ class MainActivity : ComponentActivity() {
                     learningProposalRepository = app.learningProposalRepository,
                     retrievalRepository = app.retrievalRepository,
                     localEmbeddingModelInstaller = app.localEmbeddingModelInstaller,
-                    createSemanticIndexingService = app::createSemanticIndexingService
+                    createSemanticIndexingService = app::createSemanticIndexingService,
+                    createHybridRetrievalRepository = app::createHybridRetrievalRepository
                 )
             }
         }

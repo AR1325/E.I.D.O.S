@@ -49,6 +49,8 @@ import androidx.compose.ui.unit.dp
 import com.ar1325.eidos.data.MemoryKnowledgeRepository
 import com.ar1325.eidos.data.AndroidLocalEmbeddingModelInstaller
 import com.ar1325.eidos.data.EmbeddingIndexingService
+import com.ar1325.eidos.data.HybridRetrievalRepository
+import com.ar1325.eidos.data.HybridRetrievalResult
 import com.ar1325.eidos.data.LocalModelAssetVerification
 import com.ar1325.eidos.data.RetrievalRepository
 import com.ar1325.eidos.data.RetrievalResult
@@ -80,7 +82,8 @@ fun EidosApp(
     learningProposalRepository: LearningProposalRepository,
     retrievalRepository: RetrievalRepository,
     localEmbeddingModelInstaller: AndroidLocalEmbeddingModelInstaller,
-    createSemanticIndexingService: () -> EmbeddingIndexingService
+    createSemanticIndexingService: () -> EmbeddingIndexingService,
+    createHybridRetrievalRepository: () -> HybridRetrievalRepository
 ) {
     var query by remember { mutableStateOf("") }
     var batchCaptureVisible by remember { mutableStateOf(false) }
@@ -103,6 +106,8 @@ fun EidosApp(
     var retrievalLoading by remember { mutableStateOf(false) }
     var retrievalResult by remember { mutableStateOf<RetrievalResult?>(null) }
     var retrievalError by remember { mutableStateOf<String?>(null) }
+    var hybridModeEnabled by remember { mutableStateOf(false) }
+    var hybridRetrievalResult by remember { mutableStateOf<HybridRetrievalResult?>(null) }
 
     val revisionsFlow = remember(editingMemory?.id) {
         editingMemory?.let { repository.observeRevisions(it.id) }
@@ -499,10 +504,20 @@ fun EidosApp(
                         onQueryChange = { value ->
                             retrievalQuery = value
                             retrievalResult = null
+                            hybridRetrievalResult = null
                             retrievalError = null
                         },
                         isSearching = retrievalLoading,
                         result = retrievalResult,
+                        hybridResult = hybridRetrievalResult,
+                        hybridModeEnabled = hybridModeEnabled,
+                        hybridAvailable = localModelVerification?.isReady == true,
+                        onToggleHybridMode = {
+                            hybridModeEnabled = !hybridModeEnabled
+                            retrievalResult = null
+                            hybridRetrievalResult = null
+                            retrievalError = null
+                        },
                         errorMessage = retrievalError,
                         onSearch = {
                             val requestedQuery = retrievalQuery.trim()
@@ -510,11 +525,24 @@ fun EidosApp(
                                 scope.launch {
                                     retrievalLoading = true
                                     retrievalError = null
+                                    retrievalResult = null
+                                    hybridRetrievalResult = null
+                                    var hybridRepository: HybridRetrievalRepository? = null
                                     try {
-                                        retrievalResult = retrievalRepository.search(requestedQuery)
+                                        if (hybridModeEnabled) {
+                                            hybridRepository = createHybridRetrievalRepository()
+                                            hybridRetrievalResult = hybridRepository.search(requestedQuery)
+                                        } else {
+                                            retrievalResult = retrievalRepository.search(requestedQuery)
+                                        }
                                     } catch (error: Exception) {
                                         retrievalError = error.message ?: "No se pudo buscar en la memoria local."
                                     } finally {
+                                        try {
+                                            hybridRepository?.unload()
+                                        } catch (_: Exception) {
+                                            // The next query starts with a fresh provider if native release fails.
+                                        }
                                         retrievalLoading = false
                                     }
                                 }
