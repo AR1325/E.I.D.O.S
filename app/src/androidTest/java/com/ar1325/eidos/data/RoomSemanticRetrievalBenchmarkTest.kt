@@ -3,10 +3,10 @@ package com.ar1325.eidos.data
 import android.os.SystemClock
 import android.util.Log
 import androidx.room.Room
+import androidx.room.withTransaction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ar1325.eidos.data.local.EidosDatabase
-import com.ar1325.eidos.data.local.MemoryEmbeddingCandidatePage
 import com.ar1325.eidos.data.local.MemoryEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -47,11 +47,11 @@ class RoomSemanticRetrievalBenchmarkTest {
             )
 
             val memories = ArrayList<MemoryEntity>(sizes.last())
-            repeat(sizes.last()) { index ->
-                val title = "Benchmark memory " + index
-                val body = "Synthetic semantic retrieval record about topic " + (index % 97) + " and item " + index
-                val id = database.memoryDao().insert(
-                    MemoryEntity(
+            database.withTransaction {
+                repeat(sizes.last()) { index ->
+                    val title = "Benchmark memory " + index
+                    val body = "Synthetic semantic retrieval record about topic " + (index % 97) + " and item " + index
+                    val memory = MemoryEntity(
                         uuid = "benchmark-" + index,
                         workspaceId = "benchmark",
                         memoryType = "note",
@@ -70,8 +70,9 @@ class RoomSemanticRetrievalBenchmarkTest {
                         deletedAt = null,
                         sensitive = false
                     )
-                )
-                memories += database.memoryDao().findById(id)!!
+                    val id = database.memoryDao().insert(memory)
+                    memories += memory.copy(id = id)
+                }
             }
 
             val vectors = memories.map { randomVector(random, dimension) }
