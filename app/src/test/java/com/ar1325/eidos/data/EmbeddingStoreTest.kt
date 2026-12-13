@@ -27,7 +27,7 @@ class EmbeddingStoreTest {
         val store = store(memoryDao, FakeSourceChunkDao(), memoryEmbeddings, FakeChunkEmbeddingDao())
         val vector = floatArrayOf(0.25f, 0.5f, -0.75f)
 
-        store.indexMemory(memory.id, MODEL, REVISION, vector, embeddedAt = 123L)
+        store.indexMemory(memory.id, MODEL, REVISION, "A thought\\nOriginal content", vector, embeddedAt = 123L)
 
         val indexed = store.currentMemoryEmbeddings(MODEL, REVISION).single()
         assertEquals(memory.id, indexed.memory.id)
@@ -45,7 +45,7 @@ class EmbeddingStoreTest {
         val embeddings = FakeMemoryEmbeddingDao()
         val store = store(dao, FakeSourceChunkDao(), embeddings, FakeChunkEmbeddingDao())
 
-        val failure = runCatching { store.indexMemory(sensitive.id, MODEL, REVISION, floatArrayOf(1f, 0f)) }
+        val failure = runCatching { store.indexMemory(sensitive.id, MODEL, REVISION, "A thought\\nOriginal content", floatArrayOf(1f, 0f)) }
 
         assertTrue(failure.isFailure)
         assertTrue(embeddings.items.isEmpty())
@@ -66,7 +66,7 @@ class EmbeddingStoreTest {
         val chunkEmbeddings = FakeChunkEmbeddingDao()
         val store = store(FakeMemoryDao(mutableMapOf()), chunkDao, FakeMemoryEmbeddingDao(), chunkEmbeddings)
 
-        store.indexSourceChunk(chunk.id, MODEL, REVISION, floatArrayOf(0f, 1f), embeddedAt = 456L)
+        store.indexSourceChunk(chunk.id, MODEL, REVISION, "Original document fragment", floatArrayOf(0f, 1f), embeddedAt = 456L)
 
         assertTrue(store.currentSourceChunkEmbeddings(MODEL, REVISION).single().vector.contentEquals(floatArrayOf(0f, 1f)))
         chunkDao.items[chunk.id] = chunk.copy(content = "Edited document fragment")
@@ -79,8 +79,8 @@ class EmbeddingStoreTest {
         val embeddings = FakeMemoryEmbeddingDao()
         val store = store(FakeMemoryDao(mutableMapOf(memory.id to memory)), FakeSourceChunkDao(), embeddings, FakeChunkEmbeddingDao())
 
-        store.indexMemory(memory.id, MODEL, REVISION, floatArrayOf(1f, 0f))
-        store.indexMemory(memory.id, MODEL, "revision-2", floatArrayOf(0f, 1f))
+        store.indexMemory(memory.id, MODEL, REVISION, "A thought\\nOriginal content", floatArrayOf(1f, 0f))
+        store.indexMemory(memory.id, MODEL, "revision-2", "A thought\\nOriginal content", floatArrayOf(0f, 1f))
 
         assertEquals(2, embeddings.items.size)
         assertTrue(store.currentMemoryEmbeddings(MODEL, REVISION).single().vector.contentEquals(floatArrayOf(1f, 0f)))
