@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.ar1325.eidos.data.MemoryKnowledgeRepository
 import com.ar1325.eidos.data.AndroidLocalEmbeddingModelInstaller
 import com.ar1325.eidos.data.EmbeddingIndexingService
+import com.ar1325.eidos.data.EmbeddingIndexProgress
 import com.ar1325.eidos.data.HybridRetrievalRepository
 import com.ar1325.eidos.data.HybridRetrievalResult
 import com.ar1325.eidos.data.LocalModelAssetVerification
@@ -69,6 +70,8 @@ import com.ar1325.eidos.data.local.MemoryRevisionEntity
 import com.ar1325.eidos.data.local.MemoryTypes
 import com.ar1325.eidos.data.local.SourceChunkEntity
 import com.ar1325.eidos.data.local.SourceEntity
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import java.text.DateFormat
@@ -156,6 +159,9 @@ fun EidosApp(
     var localModelTesting by remember { mutableStateOf(false) }
     var localModelTestMessage by remember { mutableStateOf<String?>(null) }
     var localModelTestError by remember { mutableStateOf<String?>(null) }
+    var localModelIndexing by remember { mutableStateOf(false) }
+    var localModelIndexProgress by remember { mutableStateOf<EmbeddingIndexProgress?>(null) }
+    var localModelIndexJob by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(localEmbeddingModelInstaller) {
         try {
@@ -446,6 +452,41 @@ fun EidosApp(
                         },
                         modelVerification = localModelVerification,
                         modelImporting = localModelImporting,
+                        isIndexing = localModelIndexing,
+                        indexProgress = localModelIndexProgress,
+                        onStartIndexing = {
+                            if (localModelVerification?.isReady == true && !localModelIndexing && !localModelTesting) {
+                                localModelIndexing = true
+                                localModelIndexProgress = null
+                                localModelMessage = null
+                                localModelError = null
+                                val job = scope.launch {
+                                    var service: EmbeddingIndexingService? = null
+                                    try {
+                                        service = createSemanticIndexingService()
+                                        val completed = service.indexAll(batchSize = 16) { progress ->
+                                            localModelIndexProgress = progress
+                                        }
+                                        localModelMessage = "Indexación completada: " + completed.memoriesIndexed + " recuerdos y " + completed.sourceChunksIndexed + " fragmentos vectorizados."
+                                    } catch (cancelled: CancellationException) {
+                                        localModelMessage = "Indexación cancelada. Se conservaron los lotes ya guardados."
+                                        throw cancelled
+                                    } catch (error: Exception) {
+                                        localModelError = error.message ?: "No se pudo completar el indexado local."
+                                    } finally {
+                                        try {
+                                            service?.unload()
+                                        } catch (_: Exception) {
+                                            // The provider releases native memory on its own cancellation-safe path.
+                                        }
+                                        localModelIndexing = false
+                                        localModelIndexJob = null
+                                    }
+                                }
+                                localModelIndexJob = job
+                            }
+                        },
+                        onCancelIndexing = { localModelIndexJob?.cancel() },
                         modelMessage = localModelMessage,
                         modelError = localModelError,
                         modelTesting = localModelTesting,
