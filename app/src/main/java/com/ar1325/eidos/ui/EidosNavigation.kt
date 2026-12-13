@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -32,6 +33,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.dp
+import com.ar1325.eidos.data.RetrievalResult
 import com.ar1325.eidos.data.local.LearningProposalEntity
 import com.ar1325.eidos.data.local.MemoryEntity
 import com.ar1325.eidos.data.local.MemoryRelationshipEntity
@@ -284,14 +286,167 @@ internal fun EidosLearningScreen(
 }
 
 @Composable
-internal fun EidosConversationScreen() {
-    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("CONVERSACIÓN", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-        Text("Consulta tu memoria con contexto.", style = MaterialTheme.typography.titleMedium)
+internal fun EidosConversationScreen(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    isSearching: Boolean,
+    result: RetrievalResult?,
+    errorMessage: String?,
+    onSearch: () -> Unit,
+    onOpenMemory: (MemoryEntity) -> Unit,
+    onOpenSource: (String) -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("RECUPERACIÓN LOCAL", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+        Text("Encuentra recuerdos y fuentes conectadas.", style = MaterialTheme.typography.titleMedium)
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Buscar en tu memoria") },
+            placeholder = { Text("Una idea, proyecto o palabra clave") },
+            minLines = 1,
+            maxLines = 2,
+            shape = RoundedCornerShape(16.dp)
+        )
+        Button(
+            onClick = onSearch,
+            enabled = query.isNotBlank() && !isSearching,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (isSearching) "Buscando…" else "Buscar contexto")
+        }
         Text(
-            "La interfaz está preparada, pero el motor de recuperación y el modelo local todavía no están conectados. EIDOS no inventará respuestas mientras esa parte no esté lista.",
-            style = MaterialTheme.typography.bodyMedium,
+            "La búsqueda combina texto indexado, evidencia documental y conexiones registradas. Todavía no genera respuestas ni recupera sinónimos por significado.",
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        if (!errorMessage.isNullOrBlank()) {
+            Text(errorMessage, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+        if (result != null) {
+            Text(
+                result.memoryMatches.size.toString() + " recuerdos · " +
+                    result.sourceMatches.size + " fragmentos · " +
+                    result.relatedMemories.size + " conexiones",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary
+            )
+            if (result.isEmpty) {
+                Text("No encontramos coincidencias locales para esta búsqueda.")
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    if (result.memoryMatches.isNotEmpty()) {
+                        item {
+                            Text("RECUERDOS COINCIDENTES", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                        }
+                        items(result.memoryMatches, key = { "memory-" + it.id }) { memory ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth().clickable { onOpenMemory(memory) },
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Text(memory.title, style = MaterialTheme.typography.titleSmall)
+                                    if (memory.content.isNotBlank()) {
+                                        Text(memory.content, style = MaterialTheme.typography.bodySmall, maxLines = 4, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Text(
+                                        memory.memoryType.replace('_', ' ').uppercase() + " · " + memory.epistemicStatus.uppercase(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (result.sourceMatches.isNotEmpty()) {
+                        item {
+                            Text("FRAGMENTOS DE DOCUMENTOS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                        }
+                        items(result.sourceMatches, key = { "chunk-" + it.chunk.id }) { hit ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(hit.sourceName, style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        "FRAGMENTO " + (hit.chunk.chunkIndex + 1) + " · CARACTERES " +
+                                            hit.chunk.charStart + "–" + hit.chunk.charEnd,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
+                                    Text(hit.chunk.content, style = MaterialTheme.typography.bodySmall, maxLines = 5)
+                                    OutlinedButton(onClick = { onOpenSource(hit.chunk.sourceId) }) {
+                                        Text("Abrir fuente")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (result.sourceLinkedMemories.isNotEmpty()) {
+                        item {
+                            Text("RECUERDOS RESPALDADOS POR ESTAS FUENTES", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                        }
+                        items(result.sourceLinkedMemories, key = { "source-linked-" + it.id }) { memory ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth().clickable { onOpenMemory(memory) },
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                            ) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(memory.title, style = MaterialTheme.typography.titleSmall)
+                                    Text("Vinculado mediante evidencia guardada", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                }
+                            }
+                        }
+                    }
+                    if (result.relatedMemories.isNotEmpty()) {
+                        item {
+                            Text("CONTEXTO DEL GRAFO", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                        }
+                        items(result.relatedMemories, key = { "related-" + it.id }) { memory ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth().clickable { onOpenMemory(memory) },
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                            ) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(memory.title, style = MaterialTheme.typography.titleSmall)
+                                    Text(memory.memoryType.replace('_', ' ').uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                }
+                            }
+                        }
+                    }
+                    if (result.relationships.isNotEmpty()) {
+                        item {
+                            Text("RELACIONES RECUPERADAS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                        }
+                        val titles = (result.memoryMatches + result.sourceLinkedMemories + result.relatedMemories).associateBy { it.id }
+                        items(result.relationships, key = { "retrieval-edge-" + it.id }) { relationship ->
+                            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(
+                                        (titles[relationship.fromMemoryId]?.title ?: "Recuerdo") + " → " +
+                                            (titles[relationship.toMemoryId]?.title ?: "Recuerdo"),
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    Text(
+                                        relationship.relationshipType.replace('_', ' ').lowercase() +
+                                            " · " + relationship.status.uppercase(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
