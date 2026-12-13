@@ -10,7 +10,9 @@ data class EmbeddingModelDescriptor(
     val queryPrefix: String = "",
     val passagePrefix: String = "",
     val pooling: EmbeddingPoolingStrategy = EmbeddingPoolingStrategy.MEAN,
-    val l2Normalized: Boolean = true
+    val l2Normalized: Boolean = true,
+    val outputName: String = "last_hidden_state",
+    val padTokenId: Long = 0L
 ) {
     init {
         require(modelId.isNotBlank()) { "El identificador del modelo está vacío." }
@@ -20,16 +22,20 @@ data class EmbeddingModelDescriptor(
     }
 }
 
-/**
- * Contract for an on-device embedding engine. Implementations must load model/tokenizer assets
- * from app-private local storage, perform no network access, and return one finite float vector
- * of [descriptor.dimension] values per input. Pooling and normalization follow the descriptor.
- */
+data class TokenizedSequence(
+    val inputIds: LongArray,
+    val attentionMask: LongArray,
+    val tokenTypeIds: LongArray? = null
+)
+
+/** Tokenizer must add the model's required special tokens and truncate to the requested limit. */
+fun interface LocalEmbeddingTokenizer {
+    fun encode(text: String, maxSequenceTokens: Int): TokenizedSequence
+}
+
+/** Contract for on-device embeddings. Implementations must not perform network access. */
 interface LocalEmbeddingProvider {
     val descriptor: EmbeddingModelDescriptor
-
     suspend fun embed(inputs: List<String>): List<FloatArray>
-
-    /** Releases any loaded ONNX session and native memory while keeping model files untouched. */
     suspend fun unload() = Unit
 }
