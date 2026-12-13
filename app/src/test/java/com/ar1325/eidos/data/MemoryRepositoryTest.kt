@@ -123,6 +123,22 @@ class MemoryRepositoryTest {
     }
 
     @Test
+    fun saveBatchPersistsSensitiveClassificationForEveryBlock() = runBlocking {
+        val dao = FakeMemoryDao()
+        val repository = repository(dao, FakeMemoryRevisionDao())
+
+        repository.saveBatch(
+            listOf(
+                MemoryDraft("Privado A", "Contenido A", sensitive = true),
+                MemoryDraft("Privado B", "Contenido B", sensitive = true)
+            )
+        )
+
+        assertEquals(2, dao.memories.value.size)
+        assertTrue(dao.memories.value.all { it.sensitive })
+    }
+
+    @Test
     fun unknownTypeFallsBackToNote() = runBlocking {
         val dao = FakeMemoryDao()
         val repository = repository(dao, FakeMemoryRevisionDao())

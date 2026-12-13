@@ -27,7 +27,7 @@ En Windows usa `gradlew.bat` con los mismos argumentos.
 
 ## Funciones implementadas
 
-- Crear, editar, buscar y eliminar recuerdos.
+- Crear, editar, buscar y eliminar recuerdos, incluida la captura por bloques con clasificación sensible.
 - Tipos de memoria y estados epistémicos explícitos.
 - Clasificación sensible de recuerdos; excluidos de FTS y embeddings.
 - Historial de revisiones con intervalos de validez.

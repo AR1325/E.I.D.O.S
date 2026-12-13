@@ -98,6 +98,7 @@ fun EidosApp(
     var query by remember { mutableStateOf("") }
     var batchCaptureVisible by remember { mutableStateOf(false) }
     var batchCaptureText by remember { mutableStateOf("") }
+    var batchCaptureSensitive by remember { mutableStateOf(false) }
     var batchCaptureSaving by remember { mutableStateOf(false) }
     var batchCaptureError by remember { mutableStateOf<String?>(null) }
     var editorVisible by remember { mutableStateOf(false) }
@@ -387,6 +388,7 @@ fun EidosApp(
                     onClick = {
                         batchCaptureText = ""
                         batchCaptureError = null
+                        batchCaptureSensitive = false
                         batchCaptureVisible = true
                     }
                 ) {
@@ -742,9 +744,11 @@ fun EidosApp(
         CaptureBatchDialog(
             rawText = batchCaptureText,
             onRawTextChange = { batchCaptureText = it },
+            sensitive = batchCaptureSensitive,
+            onSensitiveChange = { batchCaptureSensitive = it },
             isSaving = batchCaptureSaving,
             errorMessage = batchCaptureError,
-            onSave = { blocks ->
+            onSave = { blocks, sensitive ->
                 scope.launch {
                     batchCaptureSaving = true
                     batchCaptureError = null
@@ -752,7 +756,7 @@ fun EidosApp(
                         val drafts = blocks.mapIndexed { index, block ->
                             val heading = block.lineSequence().firstOrNull().orEmpty().trim()
                             val title = heading.take(72).ifBlank { "Captura " + (index + 1) }
-                            MemoryDraft(title = title, content = block)
+                            MemoryDraft(title = title, content = block, sensitive = sensitive)
                         }
                         repository.saveBatch(drafts)
                         batchCaptureText = ""
@@ -1151,9 +1155,11 @@ private fun EmptyMemoryState(
 private fun CaptureBatchDialog(
     rawText: String,
     onRawTextChange: (String) -> Unit,
+    sensitive: Boolean,
+    onSensitiveChange: (Boolean) -> Unit,
     isSaving: Boolean,
     errorMessage: String?,
-    onSave: (List<String>) -> Unit,
+    onSave: (List<String>, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     val blocks = remember(rawText) { parseCaptureBlocks(rawText) }
@@ -1173,6 +1179,13 @@ private fun CaptureBatchDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Captura sensible", style = MaterialTheme.typography.bodyMedium)
+                        Text("Todos los bloques quedarán excluidos de búsqueda e indexación semántica.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = sensitive, onCheckedChange = onSensitiveChange)
+                }
                 OutlinedTextField(
                     value = rawText,
                     onValueChange = onRawTextChange,
@@ -1213,7 +1226,7 @@ private fun CaptureBatchDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(blocks) },
+                onClick = { onSave(blocks, sensitive) },
                 enabled = blocks.isNotEmpty() && !isSaving
             ) {
                 Text(

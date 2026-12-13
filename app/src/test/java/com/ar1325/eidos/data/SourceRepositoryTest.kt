@@ -62,6 +62,7 @@ class SourceRepositoryTest {
         val imported = fixture.repository.importDocument("content://picker/delete")
         fixture.repository.deleteSource(imported.source.id)
         assertTrue(fixture.sources.items.value.isEmpty())
+        assertTrue("All child chunks must be purged", fixture.chunks.items.value.isEmpty())
         assertTrue(fixture.storage.deletedPaths.contains(imported.source.privatePath))
     }
 
