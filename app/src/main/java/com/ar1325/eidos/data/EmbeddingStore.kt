@@ -9,22 +9,13 @@ import com.ar1325.eidos.data.local.SourceChunkEmbeddingDao
 import com.ar1325.eidos.data.local.SourceChunkEmbeddingEntity
 import com.ar1325.eidos.data.local.SourceChunkEntity
 import java.text.Normalizer
-import java.util.Locale
 
-data class CurrentMemoryEmbedding(
-    val memory: MemoryEntity,
-    val vector: FloatArray
-)
-
-data class CurrentSourceChunkEmbedding(
-    val chunk: SourceChunkEntity,
-    val vector: FloatArray
-)
+data class CurrentMemoryEmbedding(val memory: MemoryEntity, val vector: FloatArray)
+data class CurrentSourceChunkEmbedding(val chunk: SourceChunkEntity, val vector: FloatArray)
 
 /**
  * Stores model-produced vectors and only returns entries whose source text still matches
- * the stored content hash. Model identity is immutable: a new model revision gets new rows.
- * Sensitive memories are deliberately excluded from indexing and retrieval.
+ * the stored content hash. Sensitive memories are deliberately excluded.
  */
 class EmbeddingStore(
     private val memoryDao: MemoryDao,
@@ -36,6 +27,7 @@ class EmbeddingStore(
         memoryId: Long,
         modelId: String,
         modelRevision: String,
+        sourceTextSnapshot: String,
         vector: FloatArray,
         embeddedAt: Long = System.currentTimeMillis()
     ) {
@@ -44,6 +36,10 @@ class EmbeddingStore(
         val memory = memoryDao.findById(memoryId)
             ?: throw IllegalArgumentException("El recuerdo ya no existe.")
         require(!memory.sensitive) { "Los recuerdos sensibles no se indexan semánticamente." }
+        val currentText = memoryText(memory)
+        require(canonicalText(sourceTextSnapshot) == currentText) {
+            "El recuerdo cambió mientras se generaba el vector. Vuelve a indexarlo."
+        }
         memoryEmbeddingDao.upsert(
             MemoryEmbeddingEntity(
                 memoryId = memory.id,
@@ -51,7 +47,7 @@ class EmbeddingStore(
                 modelRevision = modelRevision,
                 dimension = vector.size,
                 vectorData = EmbeddingVectorCodec.encode(vector),
-                contentHash = EmbeddingVectorCodec.sha256(memoryText(memory)),
+                contentHash = EmbeddingVectorCodec.sha256(currentText),
                 embeddedAt = embeddedAt
             )
         )
@@ -61,6 +57,7 @@ class EmbeddingStore(
         chunkId: String,
         modelId: String,
         modelRevision: String,
+        sourceTextSnapshot: String,
         vector: FloatArray,
         embeddedAt: Long = System.currentTimeMillis()
     ) {
@@ -68,6 +65,10 @@ class EmbeddingStore(
         validateVector(vector)
         val chunk = sourceChunkDao.findById(chunkId)
             ?: throw IllegalArgumentException("El fragmento de origen ya no existe.")
+        val currentText = chunkText(chunk)
+        require(canonicalText(sourceTextSnapshot) == currentText) {
+            "El fragmento cambió mientras se generaba el vector. Vuelve a indexarlo."
+        }
         sourceChunkEmbeddingDao.upsert(
             SourceChunkEmbeddingEntity(
                 chunkId = chunk.id,
@@ -75,16 +76,13 @@ class EmbeddingStore(
                 modelRevision = modelRevision,
                 dimension = vector.size,
                 vectorData = EmbeddingVectorCodec.encode(vector),
-                contentHash = EmbeddingVectorCodec.sha256(chunkText(chunk)),
+                contentHash = EmbeddingVectorCodec.sha256(currentText),
                 embeddedAt = embeddedAt
             )
         )
     }
 
-    suspend fun currentMemoryEmbeddings(
-        modelId: String,
-        modelRevision: String
-    ): List<CurrentMemoryEmbedding> {
+    suspend fun currentMemoryEmbeddings(modelId: String, modelRevision: String): List<CurrentMemoryEmbedding> {
         validateModelIdentity(modelId, modelRevision)
         return memoryEmbeddingDao.findAllForModel(modelId, modelRevision).mapNotNull { stored ->
             val memory = memoryDao.findById(stored.memoryId) ?: return@mapNotNull null
@@ -95,10 +93,7 @@ class EmbeddingStore(
         }
     }
 
-    suspend fun currentSourceChunkEmbeddings(
-        modelId: String,
-        modelRevision: String
-    ): List<CurrentSourceChunkEmbedding> {
+    suspend fun currentSourceChunkEmbeddings(modelId: String, modelRevision: String): List<CurrentSourceChunkEmbedding> {
         validateModelIdentity(modelId, modelRevision)
         return sourceChunkEmbeddingDao.findAllForModel(modelId, modelRevision).mapNotNull { stored ->
             val chunk = sourceChunkDao.findById(stored.chunkId) ?: return@mapNotNull null
@@ -132,5 +127,4 @@ class EmbeddingStore(
         Normalizer.normalize(value, Normalizer.Form.NFKC)
             .replace(Regex("\\s+"), " ")
             .trim()
-            .lowercase(Locale.ROOT)
 }
