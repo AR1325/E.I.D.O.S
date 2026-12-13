@@ -8,6 +8,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.nio.LongBuffer
 
@@ -54,7 +56,9 @@ class AndroidOnnxEmbeddingProvider(
                         }
                     }
                     val batch = OnnxBatchEncoder.encode(encoded, descriptor.padTokenId)
+                    currentCoroutineContext().ensureActive()
                     addAll(runBatch(state, batch))
+                    currentCoroutineContext().ensureActive()
                 }
             }
         }
@@ -82,12 +86,14 @@ class AndroidOnnxEmbeddingProvider(
 
         val environment = OrtEnvironment.getEnvironment()
         val options = OrtSession.SessionOptions()
+        var createdSession: OrtSession? = null
         try {
             options.setIntraOpNumThreads(intraOpThreads)
             options.setInterOpNumThreads(1)
             options.setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL)
             // Intentionally do not add NNAPI, XNNPACK or any GPU execution provider.
             val session = environment.createSession(modelFile.absolutePath, options)
+            createdSession = session
             val inputNames = session.inputNames
             require("input_ids" in inputNames && "attention_mask" in inputNames) {
                 "El modelo ONNX debe exponer input_ids y attention_mask."
@@ -104,6 +110,7 @@ class AndroidOnnxEmbeddingProvider(
                 )
             return RuntimeState(session, options, outputName, inputNames).also { runtimeState = it }
         } catch (error: Throwable) {
+            runCatching { createdSession?.close() }
             options.close()
             throw error
         }
@@ -128,15 +135,13 @@ class AndroidOnnxEmbeddingProvider(
                 )
             }
 
-            state.session.run(inputTensors).use { result ->
+            val pooled = state.session.run(inputTensors).use { result ->
                 val outputValue = result.get(state.outputName).orElseThrow {
                     IllegalStateException("El modelo no devolvió '${state.outputName}'.")
                 }
                 val output = outputValue as? OnnxTensor
                     ?: throw IllegalStateException("La salida ONNX no es un tensor denso.")
-                val outputInfo = output.info as? TensorInfo
-                    ?: throw IllegalStateException("No se pudo leer la forma de la salida ONNX.")
-                val outputShape = outputInfo.shape
+                val outputShape = output.info.shape
                 require(outputShape.size == 3 &&
                     outputShape[0] == batch.batchSize.toLong() &&
                     outputShape[1] == batch.sequenceLength.toLong() &&
@@ -146,8 +151,9 @@ class AndroidOnnxEmbeddingProvider(
                 }
                 val values = output.floatBuffer
                     ?: throw IllegalStateException("La salida del modelo no contiene valores float.")
-                return pool(values, batch)
+                pool(values, batch)
             }
+            return pooled
         } finally {
             inputTensors.values.forEach { tensor -> runCatching { tensor.close() } }
         }

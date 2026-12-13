@@ -19,8 +19,8 @@ object OnnxBatchEncoder {
             require(sequence.inputIds.size == sequence.attentionMask.size) {
                 "input_ids y attention_mask tienen longitudes distintas."
             }
-            require(sequence.tokenTypeIds?.size == sequence.inputIds.size ||
-                (sequence.tokenTypeIds == null && !hasTokenTypes)) {
+            require((sequence.tokenTypeIds != null) == hasTokenTypes &&
+                (sequence.tokenTypeIds == null || sequence.tokenTypeIds.size == sequence.inputIds.size)) {
                 "token_type_ids debe estar presente en todas las secuencias o en ninguna."
             }
             require(sequence.attentionMask.all { it == 0L || it == 1L }) {
