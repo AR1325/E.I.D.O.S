@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -571,6 +573,18 @@ fun EidosApp(
                     editorVisible = false
                 }
             },
+            onSaveAndContinue = { title, content, memoryType, epistemicStatus ->
+                scope.launch {
+                    repository.save(
+                        id = null,
+                        title = title,
+                        content = content,
+                        createdAt = null,
+                        memoryType = memoryType,
+                        epistemicStatus = epistemicStatus
+                    )
+                }
+            },
             onDelete = editingMemory?.let { memoryToDelete ->
                 {
                     scope.launch {
@@ -924,6 +938,7 @@ private fun MemoryEditorDialog(
     onShowConnections: () -> Unit,
     onDismiss: () -> Unit,
     onSave: (String, String, String, String) -> Unit,
+    onSaveAndContinue: (String, String, String, String) -> Unit,
     onDelete: (() -> Unit)?
 ) {
     var title by remember(memory?.id) { mutableStateOf(memory?.title.orEmpty()) }
@@ -936,6 +951,7 @@ private fun MemoryEditorDialog(
     }
     var typeMenuExpanded by remember { mutableStateOf(false) }
     var statusMenuExpanded by remember { mutableStateOf(false) }
+    var savedNotice by remember(memory?.id) { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -943,7 +959,19 @@ private fun MemoryEditorDialog(
             Text(if (memory == null) "Nuevo recuerdo" else "Editar recuerdo")
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 520.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (savedNotice) {
+                    Text(
+                        "Guardado. Puedes añadir otra idea.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
@@ -1065,11 +1093,28 @@ private fun MemoryEditorDialog(
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = { onSave(title, content, selectedType, selectedStatus) },
-                enabled = title.isNotBlank() || content.isNotBlank()
-            ) {
-                Text("Guardar")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (memory == null) {
+                    TextButton(
+                        onClick = {
+                            onSaveAndContinue(title, content, selectedType, selectedStatus)
+                            title = ""
+                            content = ""
+                            selectedType = MemoryTypes.NOTE
+                            selectedStatus = EpistemicStatuses.ASSERTED
+                            savedNotice = true
+                        },
+                        enabled = title.isNotBlank() || content.isNotBlank()
+                    ) {
+                        Text("Guardar + otra")
+                    }
+                }
+                TextButton(
+                    onClick = { onSave(title, content, selectedType, selectedStatus) },
+                    enabled = title.isNotBlank() || content.isNotBlank()
+                ) {
+                    Text("Guardar")
+                }
             }
         },
         dismissButton = {

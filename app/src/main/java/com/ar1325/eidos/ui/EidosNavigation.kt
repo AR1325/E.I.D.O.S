@@ -302,7 +302,10 @@ internal fun EidosGraphScreen(
                 }
             }
             Text("RECUERDOS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 items(memories, key = { it.id }) { memory ->
                     val count = edges.count { it.fromMemoryId == memory.id || it.toMemoryId == memory.id }
                     Card(
