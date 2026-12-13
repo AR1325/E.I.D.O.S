@@ -32,6 +32,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +47,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ar1325.eidos.data.MemoryKnowledgeRepository
+import com.ar1325.eidos.data.AndroidLocalEmbeddingModelInstaller
+import com.ar1325.eidos.data.LocalModelAssetVerification
 import com.ar1325.eidos.data.RetrievalRepository
 import com.ar1325.eidos.data.RetrievalResult
 import com.ar1325.eidos.data.MemoryRepository
@@ -74,7 +77,8 @@ fun EidosApp(
     knowledgeRepository: MemoryKnowledgeRepository,
     sourceRepository: SourceRepository,
     learningProposalRepository: LearningProposalRepository,
-    retrievalRepository: RetrievalRepository
+    retrievalRepository: RetrievalRepository,
+    localEmbeddingModelInstaller: AndroidLocalEmbeddingModelInstaller
 ) {
     var query by remember { mutableStateOf("") }
     var batchCaptureVisible by remember { mutableStateOf(false) }
@@ -138,7 +142,14 @@ fun EidosApp(
     var sourceImporting by remember { mutableStateOf(false) }
     var sourceStatusMessage by remember { mutableStateOf<String?>(null) }
     var sourceErrorMessage by remember { mutableStateOf<String?>(null) }
+    var localModelVerification by remember { mutableStateOf<LocalModelAssetVerification?>(null) }
+    var localModelImporting by remember { mutableStateOf(false) }
+    var localModelMessage by remember { mutableStateOf<String?>(null) }
+    var localModelError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(localEmbeddingModelInstaller) {
+        localModelVerification = runCatching { localEmbeddingModelInstaller.verify() }.getOrNull()
+    }
     val documentPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -158,6 +169,56 @@ fun EidosApp(
                     sourceErrorMessage = error.message ?: "No se pudo importar el documento."
                 } finally {
                     sourceImporting = false
+                }
+            }
+        }
+    }
+
+    val modelAssetPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                localModelImporting = true
+                localModelMessage = null
+                localModelError = null
+                try {
+                    localModelVerification = localEmbeddingModelInstaller.installModel(uri.toString())
+                    localModelMessage = if (localModelVerification?.isReady == true) {
+                        "Modelo ONNX verificado y guardado en almacenamiento privado."
+                    } else {
+                        "Modelo recibido. Todavía falta el tokenizer."
+                    }
+                } catch (error: Exception) {
+                    localModelError = error.message ?: "No se pudo instalar el modelo ONNX."
+                    localModelVerification = runCatching { localEmbeddingModelInstaller.verify() }.getOrNull()
+                } finally {
+                    localModelImporting = false
+                }
+            }
+        }
+    }
+
+    val tokenizerAssetPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                localModelImporting = true
+                localModelMessage = null
+                localModelError = null
+                try {
+                    localModelVerification = localEmbeddingModelInstaller.installTokenizer(uri.toString())
+                    localModelMessage = if (localModelVerification?.isReady == true) {
+                        "Modelo y tokenizer verificados. El motor ya puede inicializarse localmente."
+                    } else {
+                        "Tokenizer recibido. Todavía falta el modelo ONNX."
+                    }
+                } catch (error: Exception) {
+                    localModelError = error.message ?: "No se pudo instalar el tokenizer."
+                    localModelVerification = runCatching { localEmbeddingModelInstaller.verify() }.getOrNull()
+                } finally {
+                    localModelImporting = false
                 }
             }
         }
@@ -368,7 +429,13 @@ fun EidosApp(
                             selectedSource = source
                             sourceEvidenceMessage = null
                             sourceEvidenceError = null
-                        }
+                        },
+                        modelVerification = localModelVerification,
+                        modelImporting = localModelImporting,
+                        modelMessage = localModelMessage,
+                        modelError = localModelError,
+                        onChooseModel = { modelAssetPicker.launch(arrayOf("application/octet-stream", "application/x-onnx", "*/*")) },
+                        onChooseTokenizer = { tokenizerAssetPicker.launch(arrayOf("application/json", "text/plain", "*/*")) }
                     )
                     EidosDestination.LEARNING -> EidosLearningScreen(
                         proposals = pendingProposals,
