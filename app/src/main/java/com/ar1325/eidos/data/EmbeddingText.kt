@@ -12,7 +12,7 @@ object EmbeddingText {
 
     fun query(value: String): String = canonical(value)
 
-    private fun canonical(value: String): String =
+    fun canonical(value: String): String =
         Normalizer.normalize(value, Normalizer.Form.NFKC)
             .replace(Regex("\\s+"), " ")
             .trim()

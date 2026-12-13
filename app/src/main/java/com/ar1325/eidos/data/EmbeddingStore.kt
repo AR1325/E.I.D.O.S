@@ -36,7 +36,7 @@ class EmbeddingStore(
             ?: throw IllegalArgumentException("El recuerdo ya no existe.")
         require(!memory.sensitive) { "Los recuerdos sensibles no se indexan semánticamente." }
         val currentText = memoryText(memory)
-        require(canonicalText(sourceTextSnapshot) == currentText) {
+        require(EmbeddingText.canonical(sourceTextSnapshot) == currentText) {
             "El recuerdo cambió mientras se generaba el vector. Vuelve a indexarlo."
         }
         memoryEmbeddingDao.upsert(
@@ -65,7 +65,7 @@ class EmbeddingStore(
         val chunk = sourceChunkDao.findById(chunkId)
             ?: throw IllegalArgumentException("El fragmento de origen ya no existe.")
         val currentText = chunkText(chunk)
-        require(canonicalText(sourceTextSnapshot) == currentText) {
+        require(EmbeddingText.canonical(sourceTextSnapshot) == currentText) {
             "El fragmento cambió mientras se generaba el vector. Vuelve a indexarlo."
         }
         sourceChunkEmbeddingDao.upsert(

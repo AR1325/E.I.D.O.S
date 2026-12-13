@@ -176,7 +176,7 @@ class MemoryRepository(
         )
         revisionDao.insert(revision)
         dao.update(persisted.copy(currentRevisionId = revision.revisionId))
-        persisted.id
+        return persisted.id
     }
 
     suspend fun delete(memory: MemoryEntity) {
