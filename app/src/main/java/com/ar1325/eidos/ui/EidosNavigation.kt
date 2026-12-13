@@ -407,6 +407,18 @@ internal fun EidosSourcesScreen(
                     style = MaterialTheme.typography.labelMedium,
                     color = if (modelVerification?.isReady == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (modelVerification != null && !modelVerification.isReady) {
+                    val missing = modelVerification.missingFiles
+                    val mismatched = modelVerification.checksumMismatches
+                    Text(
+                        buildString {
+                            if (missing.isNotEmpty()) append("Faltan: " + missing.joinToString() + ". ")
+                            if (mismatched.isNotEmpty()) append("Hash incorrecto: " + mismatched.joinToString() + ".")
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = onChooseModel, enabled = !modelImporting) {
                         Text("Elegir modelo ONNX")
