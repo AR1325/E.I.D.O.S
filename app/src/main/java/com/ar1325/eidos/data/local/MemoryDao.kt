@@ -5,20 +5,15 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.RawQuery
+import androidx.sqlite.db.SupportSQLiteQuery
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface MemoryDao {
-    @Query(
-        """
-        SELECT * FROM memories
-        WHERE deletedAt IS NULL
-          AND (:query = '' OR normalizedContent LIKE '%' || :query || '%')
-        ORDER BY updatedAt DESC
-        """
-    )
-    fun observeMemories(query: String): Flow<List<MemoryEntity>>
+    @RawQuery(observedEntities = [MemoryEntity::class])
+    fun observeMemories(query: SupportSQLiteQuery): Flow<List<MemoryEntity>>
 
     @Query("SELECT * FROM memories WHERE id = :id AND deletedAt IS NULL LIMIT 1")
     suspend fun findById(id: Long): MemoryEntity?
