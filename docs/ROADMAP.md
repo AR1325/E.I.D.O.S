@@ -87,7 +87,8 @@ Las fases distinguen código presente, pruebas automatizadas y validación real 
 - [x] Explorador de relaciones reales.
 - [x] Límite de nodos dibujados en el canvas para proteger el rendimiento.
 - [x] Paginación Room de recuerdos, fuentes, selectores de destino y fragmentos de documentos.
-- [ ] Paginación de relaciones por recuerdo y carga de vecindarios bajo demanda para espacios grandes.
+- [x] Paginación de relaciones por recuerdo, conteo escalar y comprobación dirigida de duplicados.
+- [ ] Paginación de aristas del grafo y carga de vecindarios bajo demanda para espacios grandes.
 - [ ] Grafo espacial escalable, filtrable y navegable a gran escala.
 - [ ] Proyectos, experiencias y línea temporal.
 - [ ] Contradicciones y relaciones conflictivas.
@@ -98,7 +99,7 @@ Las fases distinguen código presente, pruebas automatizadas y validación real 
 
 1. Ejecutar benchmarks controlados y pruebas funcionales de privacidad en el Galaxy A55.
 2. Revisar el esquema Room v10 exportado por CI y decidir si se incorpora al repositorio como referencia.
-3. Completar la paginación de relaciones por recuerdo y diseñar carga de vecindarios bajo demanda para espacios grandes.
+3. Paginar aristas del grafo y diseñar carga de vecindarios bajo demanda; medir propuestas, revisiones y evidencia para decidir si también requieren Paging.
 4. Diseñar cifrado y exportación/restauración antes de añadir síntesis generativa.
 5. Reintroducir CodeQL cuando el extractor Java/Kotlin admita Kotlin 2.5.0.
 

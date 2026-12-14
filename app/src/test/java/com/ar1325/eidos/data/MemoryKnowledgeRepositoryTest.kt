@@ -127,27 +127,9 @@ class MemoryKnowledgeRepositoryTest {
         val second = fixture.addMemory("Destino")
         fixture.repository.createRelationship(first, second, RelationshipTypes.RELATED_TO)
 
-        assertTrue(
-            fixture.repository.observeRelationshipExists(
-                first,
-                second,
-                RelationshipTypes.RELATED_TO
-            ).first()
-        )
-        assertFalse(
-            fixture.repository.observeRelationshipExists(
-                second,
-                first,
-                RelationshipTypes.RELATED_TO
-            ).first()
-        )
-        assertFalse(
-            fixture.repository.observeRelationshipExists(
-                first,
-                second,
-                RelationshipTypes.SUPPORTS
-            ).first()
-        )
+        assertTrue(fixture.repository.relationshipExists(first, second, RelationshipTypes.RELATED_TO))
+        assertFalse(fixture.repository.relationshipExists(second, first, RelationshipTypes.RELATED_TO))
+        assertFalse(fixture.repository.relationshipExists(first, second, RelationshipTypes.SUPPORTS))
     }
 
     @Test
@@ -332,16 +314,14 @@ class MemoryKnowledgeRepositoryTest {
                 values.count { it.fromMemoryId == memoryId || it.toMemoryId == memoryId }
             }
 
-        override fun observeRelationshipExists(
+        override suspend fun relationshipExists(
             fromMemoryId: Long,
             toMemoryId: Long,
             relationshipType: String
-        ): Flow<Boolean> = items.asStateFlow().map { values ->
-            values.any {
-                it.fromMemoryId == fromMemoryId &&
-                    it.toMemoryId == toMemoryId &&
-                    it.relationshipType == relationshipType
-            }
+        ): Boolean = items.value.any {
+            it.fromMemoryId == fromMemoryId &&
+                it.toMemoryId == toMemoryId &&
+                it.relationshipType == relationshipType
         }
 
         override fun observeAll(): Flow<List<MemoryRelationshipEntity>> = items.asStateFlow()

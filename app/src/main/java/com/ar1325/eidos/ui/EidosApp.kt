@@ -958,8 +958,8 @@ fun EidosApp(
                 onFindMemoryTitle = { memoryId ->
                     repository.findMemoriesByIds(listOf(memoryId)).firstOrNull()?.title
                 },
-                onObserveRelationshipExists = { targetId, type ->
-                    knowledgeRepository.observeRelationshipExists(currentMemory.id, targetId, type)
+                onRelationshipExists = { targetId, type ->
+                    knowledgeRepository.relationshipExists(currentMemory.id, targetId, type)
                 },
                 onAddRelationship = { targetId, type, note ->
                     scope.launch {

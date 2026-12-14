@@ -45,7 +45,7 @@ La eliminación de fuentes purga primero las evidencias y registros; las claves 
 
 ## Rendimiento
 
-Trabajo de disco y verificación de modelos fuera del hilo principal, lotes acotados, indexación incremental, concurrencia limitada y proveedor ONNX reutilizado. Paging de Room limita la memoria retenida en listas, bibliotecas, selectores y fragmentos. El canvas limita a 80 los nodos visibles y consulta relaciones solo para esos IDs; la vista de relaciones de un recuerdo aún no pagina su colección.
+Trabajo de disco y verificación de modelos fuera del hilo principal, lotes acotados, indexación incremental, concurrencia limitada y proveedor ONNX reutilizado. Paging de Room limita la memoria retenida en listas, bibliotecas, selectores, fragmentos y relaciones por recuerdo. El canvas limita a 80 los nodos visibles y consulta relaciones solo para esos IDs, pero sus aristas aún no se paginan. Las propuestas pendientes, revisiones e historial de evidencia todavía se observan como listas completas.
 
 La búsqueda exacta mantiene coste O(N) en vectores elegibles. ANN solo se evaluará si mediciones del A55 justifican la complejidad.
 

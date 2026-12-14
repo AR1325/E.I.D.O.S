@@ -171,11 +171,11 @@ interface MemoryRelationshipDao {
             "WHERE fromMemoryId = :fromMemoryId AND toMemoryId = :toMemoryId " +
             "AND relationshipType = :relationshipType)"
     )
-    fun observeRelationshipExists(
+suspend fun relationshipExists(
         fromMemoryId: Long,
         toMemoryId: Long,
         relationshipType: String
-    ): Flow<Boolean>
+    ): Boolean
 
     @Query("SELECT * FROM memory_relationships ORDER BY createdAt DESC")
     fun observeAll(): Flow<List<MemoryRelationshipEntity>>

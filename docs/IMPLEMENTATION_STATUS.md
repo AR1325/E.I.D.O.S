@@ -36,7 +36,8 @@
 - Biblioteca de fuentes paginada con 24 elementos por página y ventana máxima de 72 elementos retenidos.
 - Selectores de destino de conexiones y evidencias con búsqueda FTS y Paging independiente, sin cargar la colección completa de recuerdos.
 - Fragmentos de documentos cargados desde Room con Paging por fuente, 24 por página y ventana máxima de 72.
-- Canvas del grafo limitado a 80 nodos visibles; las relaciones del canvas se consultan solo para esos IDs. La vista de conexiones de un recuerdo aún observa todas sus relaciones y no está paginada.
+- Relaciones de un recuerdo paginadas con 20 elementos por página y una ventana máxima de 60; el contador y la comprobación de duplicados usan consultas escalares independientes.
+- Canvas del grafo limitado a 80 nodos visibles; las relaciones del canvas se consultan solo para esos IDs, aunque las aristas todavía no tienen paginación propia.
 
 ## Base de datos y migraciones
 
@@ -60,11 +61,13 @@ La eliminación de fuentes purga los excerpts ligados, los fragmentos y sus deri
 - No se ha aprobado HNSW/ANN. Primero debe compararse con exact search para latencia, RAM y Recall@K.
 - No hay mediciones de rendimiento ni de calidad en español tomadas en el Galaxy A55 físico.
 - La síntesis de respuestas mediante un LLM local todavía no está implementada.
-- La lista principal, la biblioteca de fuentes, los selectores de destino y los fragmentos usan Paging de Room. El grafo mantiene una ventana de 80 recuerdos recientes y consulta relaciones solo para esos IDs. La vista de conexiones de un recuerdo todavía carga su lista completa de relaciones; la paginación del grafo y la carga de vecindarios grandes siguen pendientes.
+- La lista principal, la biblioteca de fuentes, los selectores, los fragmentos y la lista de relaciones por recuerdo usan Paging de Room.
+- El canvas mantiene una ventana de 80 recuerdos recientes, pero las aristas del subgrafo visible aún se consultan en un solo flujo; un grafo muy denso puede producir una lista de relaciones grande.
+- Las propuestas pendientes, las revisiones y la evidencia asociada a un recuerdo todavía se observan como listas completas. Son los siguientes candidatos a paginación si las mediciones muestran crecimiento relevante.
 
 ## Validación automatizada
 
-El HEAD `0c4b5fe708f5acce4a52f53877fd24d93a3b819b` pasó el workflow [Android CI #49224821944](https://github.com/AR1325/E.I.D.O.S/actions/runs/49224821944): pruebas unitarias, Android Lint, Detekt, compilación del APK debug, exportación/verificación del esquema Room v10, pruebas instrumentadas de migración, instalación y lanzamiento en emulador. Todos los pasos del job terminaron correctamente; se publicaron artefactos de diagnóstico, esquema y APK.
+El HEAD `ff7406a6d316615c3acba9a7b48db2e6400cc05e` pasó el workflow [Android CI #49395774256](https://github.com/AR1325/E.I.D.O.S/actions/runs/49395774256): pruebas unitarias, Android Lint, Detekt, compilación del APK debug, exportación/verificación del esquema Room v10, pruebas instrumentadas de migración, instalación y lanzamiento en emulador. Todos los pasos del job terminaron correctamente; se publicaron artefactos de diagnóstico, esquema y APK.
 
 La aprobación de CI no sustituye la validación física. Pendiente en Galaxy A55:
 - Carga en frío y tiempo hasta el primer embedding.
@@ -81,7 +84,7 @@ El protocolo reproducible está en [SEMANTIC_RETRIEVAL_BENCHMARK.md](SEMANTIC_RE
 
 1. Ejecutar benchmarks controlados y pruebas funcionales de privacidad en el Galaxy A55.
 2. Revisar el artefacto JSON de Room v10 generado por CI y decidir si se versiona en Git como referencia de esquema.
-3. Completar la paginación de relaciones por recuerdo y diseñar carga de vecindarios bajo demanda para grafos grandes.
+3. Paginar aristas del grafo y diseñar carga de vecindarios bajo demanda para grafos grandes; evaluar también propuestas, revisiones y evidencia si crecen.
 4. Comparar búsqueda exacta paginada frente a HNSW/ANN sin cambiar el motor por intuición.
 5. Endurecer exportación/restauración y cifrado antes de incorporar síntesis generativa.
 6. Añadir pruebas end-to-end con el modelo ONNX y tokenizer reales.

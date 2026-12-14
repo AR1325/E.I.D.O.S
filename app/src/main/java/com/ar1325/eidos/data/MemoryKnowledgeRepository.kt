@@ -40,11 +40,11 @@ class MemoryKnowledgeRepository(
     fun observeRelationshipCount(memoryId: Long): Flow<Int> =
         relationshipDao.observeCountForMemory(memoryId)
 
-    fun observeRelationshipExists(
+suspend fun relationshipExists(
         fromMemoryId: Long,
         toMemoryId: Long,
         relationshipType: String
-    ): Flow<Boolean> = relationshipDao.observeRelationshipExists(
+    ): Boolean = relationshipDao.relationshipExists(
         fromMemoryId,
         toMemoryId,
         relationshipType

@@ -26,7 +26,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
@@ -37,8 +36,8 @@ import com.ar1325.eidos.data.local.MemoryRelationshipEntity
 import com.ar1325.eidos.data.local.RelationshipStatuses
 import com.ar1325.eidos.data.local.RelationshipTypes
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
 
 @Composable
 fun MemoryConnectionsDialog(
@@ -49,7 +48,7 @@ fun MemoryConnectionsDialog(
     searchQuery: String,
     onSearchChange: (String) -> Unit,
     onFindMemoryTitle: suspend (Long) -> String?,
-    onObserveRelationshipExists: (Long, String) -> Flow<Boolean>,
+    onRelationshipExists: suspend (Long, String) -> Boolean,
     onAddRelationship: (Long, String, String?) -> Unit,
     onReviewRelationship: (String, Boolean) -> Unit,
     onDismiss: () -> Unit
@@ -62,13 +61,33 @@ fun MemoryConnectionsDialog(
     var note by remember(currentMemory.id) { mutableStateOf("") }
     var targetMenuExpanded by remember { mutableStateOf(false) }
     var typeMenuExpanded by remember { mutableStateOf(false) }
+    var relationshipExists by remember(currentMemory.id) { mutableStateOf(false) }
+    var checkingRelationship by remember(currentMemory.id) { mutableStateOf(false) }
+    var relationshipCheckError by remember(currentMemory.id) { mutableStateOf<String?>(null) }
+    var relationshipCheckAttempt by remember(currentMemory.id) { mutableStateOf(0) }
 
-    val relationshipExistsFlow = remember(selectedTargetId, selectedType, currentMemory.id) {
-        selectedTargetId?.let { targetId ->
-            onObserveRelationshipExists(targetId, selectedType)
-        } ?: flowOf(false)
+    LaunchedEffect(selectedTargetId, selectedType, currentMemory.id, relationshipCheckAttempt) {
+        val targetId = selectedTargetId
+        if (targetId == null) {
+            relationshipExists = false
+            checkingRelationship = false
+            relationshipCheckError = null
+        } else {
+            relationshipExists = false
+            checkingRelationship = true
+            relationshipCheckError = null
+            try {
+                relationshipExists = onRelationshipExists(targetId, selectedType)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                relationshipCheckError = error.message ?: "No se pudo comprobar si la conexión existe."
+            } finally {
+                checkingRelationship = false
+            }
+        }
     }
-    val relationshipExists by relationshipExistsFlow.collectAsState(initial = true)
+
     val alreadyExists = selectedTargetId != null && relationshipExists
     val memoryRefreshState = memories.loadState.refresh
 
@@ -125,11 +144,15 @@ fun MemoryConnectionsDialog(
                         }
                     }
                     relationships.loadState.refresh is LoadState.NotLoading -> {
-                        Text(
-                            "Este recuerdo todavía no tiene conexiones.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        if (relationships.loadState.refresh.endOfPaginationReached) {
+                            Text(
+                                "Este recuerdo todavía no tiene conexiones.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            Text("Cargando conexiones…", style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
 
@@ -159,6 +182,9 @@ fun MemoryConnectionsDialog(
                                     onClick = {
                                         selectedTargetId = candidate.id
                                         selectedTargetMemory = candidate
+                                        relationshipExists = false
+                                        checkingRelationship = true
+                                        relationshipCheckError = null
                                         targetMenuExpanded = false
                                     }
                                 )
@@ -179,6 +205,13 @@ fun MemoryConnectionsDialog(
                             memoryRefreshState.endOfPaginationReached
                         ) {
                             item { Text("No se encontraron recuerdos.", modifier = Modifier.padding(12.dp)) }
+                        }
+                        if (memories.itemCount == 1 &&
+                            memories.peek(0)?.id == currentMemory.id &&
+                            memoryRefreshState is LoadState.NotLoading &&
+                            memoryRefreshState.endOfPaginationReached
+                        ) {
+                            item { Text("No hay otros recuerdos que coincidan.", modifier = Modifier.padding(12.dp)) }
                         }
                         if (memories.loadState.append is LoadState.Loading) {
                             item { Text("Cargando más recuerdos…", modifier = Modifier.padding(12.dp)) }
@@ -216,6 +249,9 @@ fun MemoryConnectionsDialog(
                             text = { Text(type.replace('_', ' ')) },
                             onClick = {
                                 selectedType = type
+                                relationshipExists = false
+                                checkingRelationship = selectedTargetId != null
+                                relationshipCheckError = null
                                 typeMenuExpanded = false
                             }
                         )
@@ -228,12 +264,19 @@ fun MemoryConnectionsDialog(
                     singleLine = true,
                     label = { Text("Nota (opcional)") }
                 )
+                if (checkingRelationship) {
+                    Text("Comprobando conexión…", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 if (alreadyExists) {
-                    Text(
-                        "Esta conexión ya existe.",
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    Text("Esta conexión ya existe.", color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                relationshipCheckError?.let {
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = { relationshipCheckAttempt += 1 }) { Text("Reintentar") }
+                    }
                 }
                 if (!errorMessage.isNullOrBlank()) {
                     Text(
@@ -246,7 +289,8 @@ fun MemoryConnectionsDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = selectedTargetId != null && !relationshipExists,
+                enabled = selectedTargetId != null && !relationshipExists &&
+                    !checkingRelationship && relationshipCheckError == null,
                 onClick = {
                     val targetId = selectedTargetId ?: return@TextButton
                     onAddRelationship(targetId, selectedType, note.takeIf { it.isNotBlank() })
