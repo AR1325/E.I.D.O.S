@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -93,6 +94,60 @@ class MemoryKnowledgeRepositoryTest {
 
         assertEquals(1, visible.size)
         assertEquals(setOf(first, second), setOf(visible.single().fromMemoryId, visible.single().toMemoryId))
+    }
+
+    @Test
+    fun pagedRelationshipsUsesTheRequestedMemoryId() = runBlocking {
+        val fixture = Fixture()
+        val memoryId = fixture.addMemory("Relaciones paginadas")
+
+        fixture.repository.pagedRelationships(memoryId).first()
+
+        assertTrue(fixture.relationships.pagingSourceRequested)
+        assertEquals(memoryId, fixture.relationships.requestedMemoryId)
+    }
+
+    @Test
+    fun relationshipCountIncludesIncomingAndOutgoingEdges() = runBlocking {
+        val fixture = Fixture()
+        val first = fixture.addMemory("Primero")
+        val second = fixture.addMemory("Segundo")
+        val third = fixture.addMemory("Tercero")
+        fixture.repository.createRelationship(first, second, RelationshipTypes.RELATED_TO)
+        fixture.repository.createRelationship(third, first, RelationshipTypes.SUPPORTS)
+
+        assertEquals(2, fixture.repository.observeRelationshipCount(first).first())
+        assertEquals(1, fixture.repository.observeRelationshipCount(second).first())
+    }
+
+    @Test
+    fun relationshipExistenceChecksTheExactDirectedTuple() = runBlocking {
+        val fixture = Fixture()
+        val first = fixture.addMemory("Origen")
+        val second = fixture.addMemory("Destino")
+        fixture.repository.createRelationship(first, second, RelationshipTypes.RELATED_TO)
+
+        assertTrue(
+            fixture.repository.observeRelationshipExists(
+                first,
+                second,
+                RelationshipTypes.RELATED_TO
+            ).first()
+        )
+        assertFalse(
+            fixture.repository.observeRelationshipExists(
+                second,
+                first,
+                RelationshipTypes.RELATED_TO
+            ).first()
+        )
+        assertFalse(
+            fixture.repository.observeRelationshipExists(
+                first,
+                second,
+                RelationshipTypes.SUPPORTS
+            ).first()
+        )
     }
 
     @Test
@@ -263,6 +318,32 @@ class MemoryKnowledgeRepositoryTest {
 
     private class FakeRelationshipDao : MemoryRelationshipDao {
         val items = MutableStateFlow<List<MemoryRelationshipEntity>>(emptyList())
+        var pagingSourceRequested = false
+        var requestedMemoryId: Long? = null
+
+        override fun pagingForMemory(memoryId: Long): androidx.paging.PagingSource<Int, MemoryRelationshipEntity> {
+            pagingSourceRequested = true
+            requestedMemoryId = memoryId
+            return emptyPagingSource()
+        }
+
+        override fun observeCountForMemory(memoryId: Long): Flow<Int> =
+            items.asStateFlow().map { values ->
+                values.count { it.fromMemoryId == memoryId || it.toMemoryId == memoryId }
+            }
+
+        override fun observeRelationshipExists(
+            fromMemoryId: Long,
+            toMemoryId: Long,
+            relationshipType: String
+        ): Flow<Boolean> = items.asStateFlow().map { values ->
+            values.any {
+                it.fromMemoryId == fromMemoryId &&
+                    it.toMemoryId == toMemoryId &&
+                    it.relationshipType == relationshipType
+            }
+        }
+
         override fun observeAll(): Flow<List<MemoryRelationshipEntity>> = items.asStateFlow()
 
         override fun observeForMemories(memoryIds: List<Long>): Flow<List<MemoryRelationshipEntity>> =

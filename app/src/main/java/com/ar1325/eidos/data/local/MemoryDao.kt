@@ -153,6 +153,30 @@ interface MemoryRelationshipDao {
     )
     fun observeForMemory(memoryId: Long): Flow<List<MemoryRelationshipEntity>>
 
+    @Query(
+        "SELECT * FROM memory_relationships " +
+            "WHERE fromMemoryId = :memoryId OR toMemoryId = :memoryId " +
+            "ORDER BY createdAt DESC, id DESC"
+    )
+    fun pagingForMemory(memoryId: Long): androidx.paging.PagingSource<Int, MemoryRelationshipEntity>
+
+    @Query(
+        "SELECT COUNT(*) FROM memory_relationships " +
+            "WHERE fromMemoryId = :memoryId OR toMemoryId = :memoryId"
+    )
+    fun observeCountForMemory(memoryId: Long): Flow<Int>
+
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM memory_relationships " +
+            "WHERE fromMemoryId = :fromMemoryId AND toMemoryId = :toMemoryId " +
+            "AND relationshipType = :relationshipType)"
+    )
+    fun observeRelationshipExists(
+        fromMemoryId: Long,
+        toMemoryId: Long,
+        relationshipType: String
+    ): Flow<Boolean>
+
     @Query("SELECT * FROM memory_relationships ORDER BY createdAt DESC")
     fun observeAll(): Flow<List<MemoryRelationshipEntity>>
 

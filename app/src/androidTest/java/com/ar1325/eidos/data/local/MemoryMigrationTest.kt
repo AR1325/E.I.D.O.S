@@ -4,6 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import androidx.room.Room
+import androidx.sqlite.db.SimpleSQLiteQuery
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ar1325.eidos.data.LearningProposalRepository
@@ -55,6 +56,23 @@ class MemoryMigrationTest {
             ).use { cursor ->
                 assertEquals("Las consultas paginadas deben tener índices compuestos", 2, cursor.count)
             }
+
+            val initialMemoryCount = database.memoryDao().observeMemoryCount(
+                SimpleSQLiteQuery(
+                    "SELECT COUNT(*) FROM memories WHERE deletedAt IS NULL",
+                    emptyArray()
+                )
+            ).first()
+            assertEquals("El conteo Room incluye todos los recuerdos activos", 2, initialMemoryCount)
+            val matchingMemoryCount = database.memoryDao().observeMemoryCount(
+                SimpleSQLiteQuery(
+                    "SELECT COUNT(*) FROM memories WHERE deletedAt IS NULL AND sensitive = 0 " +
+                        "AND id IN (SELECT rowid FROM memories_fts WHERE memories_fts MATCH ?)",
+                    arrayOf("\"contenido\"*")
+                )
+            ).first()
+            assertEquals("El conteo FTS debe coincidir con los resultados buscables", 1, matchingMemoryCount)
+            assertEquals(0, database.sourceDao().observeSourceCount().first())
 
             val first = database.memoryDao().findById(7L)
             val second = database.memoryDao().findById(8L)
@@ -128,6 +146,7 @@ class MemoryMigrationTest {
                 ingestionStatus = "ready"
             )
             database.sourceDao().insert(source)
+            assertEquals(1, database.sourceDao().observeSourceCount().first())
             assertEquals(
                 source.privatePath,
                 database.sourceDao().findBySha256("migration-hash")?.privatePath
@@ -191,6 +210,7 @@ class MemoryMigrationTest {
                 ingestionStatus = "pending"
             )
             database.sourceDao().insert(pendingSource)
+            assertEquals(2, database.sourceDao().observeSourceCount().first())
             database.sourceChunkDao().insertAll(
                 listOf(
                     SourceChunkEntity(
@@ -234,6 +254,7 @@ class MemoryMigrationTest {
                 sensitive = true
             )
             database.sourceDao().insert(protectedSource)
+            assertEquals(3, database.sourceDao().observeSourceCount().first())
             database.sourceChunkDao().insertAll(
                 listOf(
                     SourceChunkEntity(

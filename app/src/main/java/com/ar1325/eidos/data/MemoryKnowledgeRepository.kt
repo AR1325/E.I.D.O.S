@@ -9,6 +9,9 @@ import com.ar1325.eidos.data.local.MemoryRelationshipEntity
 import com.ar1325.eidos.data.local.RelationshipStatuses
 import com.ar1325.eidos.data.local.RelationshipTypes
 import com.ar1325.eidos.data.local.SourceDao
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.PagingData
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import java.util.UUID
@@ -22,6 +25,30 @@ class MemoryKnowledgeRepository(
 ) {
     fun observeRelationships(memoryId: Long): Flow<List<MemoryRelationshipEntity>> =
         relationshipDao.observeForMemory(memoryId)
+
+    fun pagedRelationships(memoryId: Long): Flow<PagingData<MemoryRelationshipEntity>> = Pager(
+        config = PagingConfig(
+            pageSize = 20,
+            initialLoadSize = 20,
+            prefetchDistance = 5,
+            enablePlaceholders = false,
+            maxSize = 60
+        ),
+        pagingSourceFactory = { relationshipDao.pagingForMemory(memoryId) }
+    ).flow
+
+    fun observeRelationshipCount(memoryId: Long): Flow<Int> =
+        relationshipDao.observeCountForMemory(memoryId)
+
+    fun observeRelationshipExists(
+        fromMemoryId: Long,
+        toMemoryId: Long,
+        relationshipType: String
+    ): Flow<Boolean> = relationshipDao.observeRelationshipExists(
+        fromMemoryId,
+        toMemoryId,
+        relationshipType
+    )
 
     fun observeAllRelationships(): Flow<List<MemoryRelationshipEntity>> =
         relationshipDao.observeAll()

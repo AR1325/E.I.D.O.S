@@ -131,11 +131,10 @@ fun EidosApp(
     val revisions by (revisionsFlow ?: flowOf<List<MemoryRevisionEntity>>(emptyList()))
         .collectAsState(initial = emptyList())
 
-    val relationshipsFlow = remember(editingMemory?.id) {
-        editingMemory?.let { knowledgeRepository.observeRelationships(it.id) }
+    val relationshipCountFlow = remember(editingMemory?.id) {
+        editingMemory?.let { knowledgeRepository.observeRelationshipCount(it.id) }
     }
-    val relationships by (relationshipsFlow ?: flowOf<List<MemoryRelationshipEntity>>(emptyList()))
-        .collectAsState(initial = emptyList())
+    val relationshipCount by (relationshipCountFlow ?: flowOf(0)).collectAsState(initial = 0)
     val memoryEvidenceFlow = remember(editingMemory?.id) {
         editingMemory?.let { knowledgeRepository.observeEvidence(it.id) }
     }
@@ -158,14 +157,11 @@ fun EidosApp(
     val memoryCountFlow = remember(query) { repository.observeMemoryCount(query) }
     val memoryCount by memoryCountFlow.collectAsState(initial = 0)
     val connectionMemoryPagingFlow = remember(connectionMemoryQuery) { repository.pagedMemories(connectionMemoryQuery) }
+    val connectionRelationshipsFlow = remember(editingMemory?.id) {
+        editingMemory?.let { knowledgeRepository.pagedRelationships(it.id) }
+            ?: flowOf(androidx.paging.PagingData.empty())
+    }
     val sourceMemoryPagingFlow = remember(sourceMemoryQuery) { repository.pagedMemories(sourceMemoryQuery) }
-    val relatedMemoryIds = remember(relationships, editingMemory?.id) {
-        relationships.flatMap { listOf(it.fromMemoryId, it.toMemoryId) }.filter { it != editingMemory?.id }.distinct()
-    }
-    var relatedMemories by remember { mutableStateOf(emptyList<MemoryEntity>()) }
-    LaunchedEffect(relatedMemoryIds) {
-        relatedMemories = runCatching { repository.findMemoriesByIds(relatedMemoryIds) }.getOrDefault(emptyList())
-    }
 
     val proposalsFlow = remember { learningProposalRepository.observe(ProposalStatuses.PENDING) }
     val pendingProposals by proposalsFlow.collectAsState(initial = emptyList())
@@ -889,7 +885,7 @@ fun EidosApp(
             memory = editingMemory,
             revisions = revisions,
             evidence = memoryEvidence,
-            relationshipCount = relationships.size,
+            relationshipCount = relationshipCount,
             onShowHistory = {
                 editorVisible = false
                 historyVisible = true
@@ -955,11 +951,16 @@ fun EidosApp(
             MemoryConnectionsDialog(
                 currentMemory = currentMemory,
                 memoryPagingFlow = connectionMemoryPagingFlow,
-                relatedMemories = relatedMemories,
-                relationships = relationships,
+                relationshipPagingFlow = connectionRelationshipsFlow,
                 errorMessage = connectionError,
                 searchQuery = connectionMemoryQuery,
                 onSearchChange = { connectionMemoryQuery = it },
+                onFindMemoryTitle = { memoryId ->
+                    repository.findMemoriesByIds(listOf(memoryId)).firstOrNull()?.title
+                },
+                onObserveRelationshipExists = { targetId, type ->
+                    knowledgeRepository.observeRelationshipExists(currentMemory.id, targetId, type)
+                },
                 onAddRelationship = { targetId, type, note ->
                     scope.launch {
                         try {
