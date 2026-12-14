@@ -108,8 +108,8 @@ class MemoryRepositoryTest {
 
         repository.pagedMemories("CONTEXTO personal").first()
 
-        assertTrue(dao.lastPagingExpression.orEmpty().contains("contexto"))
-        assertTrue(dao.lastPagingExpression.orEmpty().contains("personal"))
+        assertTrue(dao.lastPagingSql.orEmpty().contains("memories_fts MATCH ?"))
+        assertEquals(1, dao.lastPagingArgCount)
     }
 
     @Test
@@ -119,7 +119,8 @@ class MemoryRepositoryTest {
 
         repository.pagedMemories("").first()
 
-        assertEquals(null, dao.lastPagingExpression)
+        assertTrue(!dao.lastPagingSql.orEmpty().contains("memories_fts MATCH ?"))
+        assertEquals(0, dao.lastPagingArgCount)
     }
 
     @Test
@@ -242,7 +243,9 @@ class MemoryRepositoryTest {
             private set
         var lastObservedArgCount: Int = 0
             private set
-        var lastPagingExpression: String? = null
+        var lastPagingSql: String? = null
+            private set
+        var lastPagingArgCount: Int = 0
             private set
         private var nextId = 1L
 
@@ -252,8 +255,9 @@ class MemoryRepositoryTest {
             return memories.asStateFlow()
         }
 
-        override fun pagingMemories(searchExpression: String?): androidx.paging.PagingSource<Int, MemoryEntity> {
-            lastPagingExpression = searchExpression
+        override fun pagingMemories(query: SupportSQLiteQuery): androidx.paging.PagingSource<Int, MemoryEntity> {
+            lastPagingSql = query.sql
+            lastPagingArgCount = query.argCount
             return emptyPagingSource()
         }
 

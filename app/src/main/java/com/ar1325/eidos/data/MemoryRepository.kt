@@ -42,7 +42,19 @@ class MemoryRepository(
     }
 
     fun pagedMemories(query: String): Flow<PagingData<MemoryEntity>> {
-        val expression = ftsExpression(query).takeIf { it.isNotBlank() }
+        val expression = ftsExpression(query)
+        val sql = buildString {
+            append("SELECT * FROM memories WHERE deletedAt IS NULL")
+            if (expression.isNotBlank()) {
+                append(
+                    " AND sensitive = 0 AND id IN (" +
+                        "SELECT rowid FROM memories_fts WHERE memories_fts MATCH ?)"
+                )
+            }
+            append(" ORDER BY updatedAt DESC, id DESC")
+        }
+        val args = if (expression.isBlank()) emptyArray() else arrayOf(expression)
+        val pagingQuery = SimpleSQLiteQuery(sql, args)
         return Pager(
             config = PagingConfig(
                 pageSize = 40,
@@ -51,7 +63,7 @@ class MemoryRepository(
                 enablePlaceholders = false,
                 maxSize = 120
             ),
-            pagingSourceFactory = { dao.pagingMemories(expression) }
+            pagingSourceFactory = { dao.pagingMemories(pagingQuery) }
         ).flow
     }
 

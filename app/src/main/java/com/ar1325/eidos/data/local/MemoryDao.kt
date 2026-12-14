@@ -15,13 +15,8 @@ interface MemoryDao {
     @RawQuery(observedEntities = [MemoryEntity::class])
     fun observeMemories(query: SupportSQLiteQuery): Flow<List<MemoryEntity>>
 
-    @Query(
-        "SELECT * FROM memories WHERE deletedAt IS NULL AND " +
-            "(:searchExpression IS NULL OR (sensitive = 0 AND id IN (" +
-            "SELECT rowid FROM memories_fts WHERE memories_fts MATCH :searchExpression))) " +
-            "ORDER BY updatedAt DESC, id DESC"
-    )
-    fun pagingMemories(searchExpression: String?): androidx.paging.PagingSource<Int, MemoryEntity>
+    @RawQuery(observedEntities = [MemoryEntity::class])
+    fun pagingMemories(query: SupportSQLiteQuery): androidx.paging.PagingSource<Int, MemoryEntity>
 
     @Query(
         "SELECT * FROM memories WHERE deletedAt IS NULL AND sensitive = 0 " +

@@ -225,7 +225,7 @@ class MemoryKnowledgeRepositoryTest {
         private var nextId = 1L
 
         override fun observeMemories(query: SupportSQLiteQuery): Flow<List<MemoryEntity>> = items.asStateFlow()
-        override fun pagingMemories(searchExpression: String?): androidx.paging.PagingSource<Int, MemoryEntity> = emptyPagingSource()
+        override fun pagingMemories(query: SupportSQLiteQuery): androidx.paging.PagingSource<Int, MemoryEntity> = emptyPagingSource()
         override fun observeRecentMemories(limit: Int): Flow<List<MemoryEntity>> = items.asStateFlow()
         override suspend fun findById(id: Long): MemoryEntity? = items.value.firstOrNull { it.id == id }
         override suspend fun findByIds(ids: List<Long>): List<MemoryEntity> = items.value.filter { it.id in ids }
