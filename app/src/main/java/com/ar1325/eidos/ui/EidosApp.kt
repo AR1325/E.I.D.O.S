@@ -111,6 +111,8 @@ fun EidosApp(
     var destination by remember { mutableStateOf(EidosDestination.HOME) }
     var editingMemory by remember { mutableStateOf<MemoryEntity?>(null) }
     var connectionError by remember { mutableStateOf<String?>(null) }
+    var connectionMemoryQuery by remember { mutableStateOf("") }
+    var sourceMemoryQuery by remember { mutableStateOf("") }
     var returnToGraphAfterConnections by remember { mutableStateOf(false) }
     var learningVisible by remember { mutableStateOf(false) }
     var correctionProposalId by remember { mutableStateOf<String?>(null) }
@@ -153,14 +155,15 @@ fun EidosApp(
 
     val memoriesFlow = remember(query) { repository.pagedMemories(query) }
     val pagedMemories = memoriesFlow.collectAsLazyPagingItems()
-    val detailedMemoriesFlow = remember(selectedSource?.id, connectionsVisible) {
-        if (selectedSource != null || connectionsVisible) {
-            repository.observeMemories("")
-        } else {
-            flowOf(emptyList())
-        }
+    val connectionMemoryPagingFlow = remember(connectionMemoryQuery) { repository.pagedMemories(connectionMemoryQuery) }
+    val sourceMemoryPagingFlow = remember(sourceMemoryQuery) { repository.pagedMemories(sourceMemoryQuery) }
+    val relatedMemoryIds = remember(relationships, editingMemory?.id) {
+        relationships.flatMap { listOf(it.fromMemoryId, it.toMemoryId) }.filter { it != editingMemory?.id }.distinct()
     }
-    val allMemories by detailedMemoriesFlow.collectAsState(initial = emptyList())
+    var relatedMemories by remember { mutableStateOf(emptyList<MemoryEntity>()) }
+    LaunchedEffect(relatedMemoryIds) {
+        relatedMemories = runCatching { repository.findMemoriesByIds(relatedMemoryIds) }.getOrDefault(emptyList())
+    }
 
     val proposalsFlow = remember { learningProposalRepository.observe(ProposalStatuses.PENDING) }
     val pendingProposals by proposalsFlow.collectAsState(initial = emptyList())
@@ -169,12 +172,7 @@ fun EidosApp(
     var sourceLibraryVisible by remember { mutableStateOf(false) }
     var sourceEvidenceMessage by remember { mutableStateOf<String?>(null) }
     var sourceEvidenceError by remember { mutableStateOf<String?>(null) }
-    val sourceChunksFlow = remember(selectedSource?.id) {
-        selectedSource?.let { sourceRepository.observeChunks(it.id) }
-    }
-    val sourceChunks by (
-        sourceChunksFlow ?: flowOf<List<SourceChunkEntity>>(emptyList())
-    ).collectAsState(initial = emptyList())
+    val sourceChunksFlow = remember(selectedSource?.id) { selectedSource?.let { sourceRepository.pagedChunks(it.id) } }
     var sourceImporting by remember { mutableStateOf(false) }
     var newSourceSensitive by remember { mutableStateOf(false) }
     var sourceStatusMessage by remember { mutableStateOf<String?>(null) }
@@ -823,8 +821,10 @@ fun EidosApp(
     selectedSource?.let { currentSource ->
         SourceDetailsDialog(
             source = currentSource,
-            chunks = sourceChunks,
-            memories = allMemories,
+            chunkPagingFlow = sourceChunksFlow ?: flowOf(androidx.paging.PagingData.empty()),
+            memoryPagingFlow = sourceMemoryPagingFlow,
+            searchQuery = sourceMemoryQuery,
+            onSearchChange = { sourceMemoryQuery = it },
             statusMessage = sourceEvidenceMessage,
             errorMessage = sourceEvidenceError,
             onSetSensitive = { sensitive ->
@@ -875,7 +875,7 @@ fun EidosApp(
                     }
                 }
             },
-            onDismiss = { selectedSource = null }
+            onDismiss = { selectedSource = null; sourceMemoryQuery = "" }
         )
     }
 
@@ -892,6 +892,7 @@ fun EidosApp(
             onShowConnections = {
                 editorVisible = false
                 connectionError = null
+                connectionMemoryQuery = ""
                 connectionsVisible = true
             },
             onDismiss = { editorVisible = false },
@@ -948,9 +949,12 @@ fun EidosApp(
         editingMemory?.let { currentMemory ->
             MemoryConnectionsDialog(
                 currentMemory = currentMemory,
-                memories = allMemories,
+                memoryPagingFlow = connectionMemoryPagingFlow,
+                relatedMemories = relatedMemories,
                 relationships = relationships,
                 errorMessage = connectionError,
+                searchQuery = connectionMemoryQuery,
+                onSearchChange = { connectionMemoryQuery = it },
                 onAddRelationship = { targetId, type, note ->
                     scope.launch {
                         try {
@@ -978,6 +982,7 @@ fun EidosApp(
                 },
                 onDismiss = {
                     connectionsVisible = false
+                    connectionMemoryQuery = ""
                     editorVisible = editingMemory != null && !returnToGraphAfterConnections
                     returnToGraphAfterConnections = false
                     connectionError = null
