@@ -95,9 +95,10 @@ Las fases distinguen código presente, pruebas automatizadas y validación real 
 
 ## Prioridad inmediata
 
-1. Conseguir CI verde para el nuevo esquema Room v10 y las pruebas de privacidad.
-2. Ejecutar benchmarks y pruebas funcionales en el Galaxy A55.
-3. Revisar latencia y memoria de la sesión ONNX reutilizada.
+1. Ejecutar benchmarks controlados y pruebas funcionales de privacidad en el Galaxy A55.
+2. Revisar el esquema Room v10 exportado por CI y decidir si se incorpora al repositorio como referencia.
+3. Implementar paginación Room y carga de vecindarios bajo demanda para espacios grandes.
 4. Diseñar cifrado y exportación/restauración antes de añadir síntesis generativa.
+5. Reintroducir CodeQL cuando el extractor Java/Kotlin admita Kotlin 2.5.0.
 
-No se introduce un LLM generativo hasta garantizar captura, procedencia, integridad, privacidad, recuperación y corrección.
+El HEAD actual tiene CI verde, pero no se considera validado físicamente en el Galaxy A55. No se introduce un LLM generativo hasta garantizar captura, procedencia, integridad, privacidad, recuperación y corrección.

@@ -32,20 +32,21 @@
 - Filtrado de recuerdos y fuentes sensibles durante indexación y recuperación.
 - Búsqueda y ranking fuera del dispatcher principal.
 - Índices compuestos Room para las consultas keyset.
+- Canvas del grafo limitado a 80 nodos visibles para evitar que el dibujo crezca sin límite; la lista de recuerdos conserva el conjunto completo.
 
 ## Base de datos y migraciones
 
 La versión actual es Room v10. La cadena de migración implementada es v1→v2→v3→v4→v5→v6→v7→v8→v9→v10.
 
-La migración v9→v10 añade `sources.sensitive`, reconstruye FTS para excluir fuentes sensibles y registra invalidación de embeddings al cambiar esa clasificación. La migración histórica 6→7 mantiene su implementación compatible con esquemas anteriores a la columna sensible.
+La migración v9→v10 añade `sources.sensitive`, reconstruye FTS para excluir fuentes sensibles y registra invalidación de embeddings y purga de excerpts/notas de evidencia derivados al cambiar esa clasificación. La migración histórica 6→7 mantiene su implementación compatible con esquemas anteriores a la columna sensible.
 
-La CI debe comprobar el esquema v10 generado por Room y conservarlo como artefacto. El JSON generado todavía no se incorpora manualmente al repositorio; nunca debe fabricarse a mano.
+La CI exporta y verifica el esquema v10 generado por Room, y conserva el JSON como artefacto de Actions. El esquema generado todavía no se incorpora manualmente al repositorio; nunca debe fabricarse a mano.
 
 ## Privacidad: límites reales
 
-La clasificación sensible es una exclusión de búsqueda y procesamiento. No cifra la base Room, los archivos originales ni todas las copias del sistema operativo. Exportación/restauración cifrada y protección de campos en reposo siguen pendientes.
+La clasificación sensible es una exclusión de búsqueda y procesamiento. No cifra la base Room, los originales ni las revisiones. Exportación/restauración cifrada y protección de campos en reposo siguen pendientes.
 
-La eliminación de fuentes purga los excerpts ligados y los derivados indexados. La eliminación física del original ocurre después de la transacción; si el borrado falla, el archivo huérfano se detecta en la reconciliación posterior.
+La eliminación de fuentes purga los excerpts ligados, los fragmentos y sus derivados indexados. La eliminación física del original ocurre después de la transacción; si el borrado falla, el archivo huérfano se detecta en la reconciliación posterior. La limpieza aplica una antigüedad mínima para no borrar archivos temporales de importaciones concurrentes.
 
 ## Recuperación semántica: límites conocidos
 
@@ -55,29 +56,32 @@ La eliminación de fuentes purga los excerpts ligados y los derivados indexados.
 - No se ha aprobado HNSW/ANN. Primero debe compararse con exact search para latencia, RAM y Recall@K.
 - No hay mediciones de rendimiento ni de calidad en español tomadas en el Galaxy A55 físico.
 - La síntesis de respuestas mediante un LLM local todavía no está implementada.
+- El canvas limita el dibujo a los 80 recuerdos más recientes, pero las colecciones de recuerdos y relaciones todavía se cargan completas. La paginación Room y la carga de vecindarios siguen pendientes.
 
-## Validación
+## Validación automatizada
 
-La CI del HEAD actual debe consultarse en [GitHub Actions](https://github.com/AR1325/E.I.D.O.S/actions). El workflow incluye pruebas unitarias, Android Lint, compilación del APK debug, migraciones instrumentadas, instalación y lanzamiento en emulador, verificación del esquema Room v10 y publicación de artefactos.
+El HEAD `17a07052cef20cd031f1496fc46acc8c372d616b` pasó el workflow [Android CI](https://github.com/AR1325/E.I.D.O.S/actions/runs/49164987455): pruebas unitarias, Android Lint, Detekt, compilación del APK debug, exportación/verificación del esquema Room v10, pruebas instrumentadas de migración, instalación y lanzamiento en emulador. El workflow conserva artefactos de diagnóstico, esquema y APK.
 
-Pendiente de validación física en Galaxy A55:
+La aprobación de CI no sustituye la validación física. Pendiente en Galaxy A55:
 - Carga en frío y tiempo hasta el primer embedding.
 - Latencia p50/p95 de embedding y recuperación completa.
 - Rendimiento con 100, 1.000, 5.000 y, si es viable, 10.000+ vectores.
 - RAM pico y retenida, almacenamiento, temperatura, throttling y batería.
 - Calidad en español mediante Recall@5/10, MRR@10 y nDCG@10.
 - Verificación de que la sesión ONNX reutilizada se descarga correctamente al recibir presión de memoria.
+- Prueba manual de clasificación sensible, eliminación de fuentes y recuperación de archivos huérfanos en el dispositivo.
 
 El protocolo reproducible está en [SEMANTIC_RETRIEVAL_BENCHMARK.md](SEMANTIC_RETRIEVAL_BENCHMARK.md). El protocolo del futuro modelo generativo está en [DEVICE_BENCHMARK.md](DEVICE_BENCHMARK.md).
 
 ## Próximas tareas
 
-1. Obtener CI verde para Room v10, Android Lint y pruebas ampliadas.
-2. Revisar el artefacto JSON de Room v10 generado por CI.
-3. Ejecutar benchmarks controlados en el Galaxy A55.
+1. Ejecutar benchmarks controlados y pruebas funcionales de privacidad en el Galaxy A55.
+2. Revisar el artefacto JSON de Room v10 generado por CI y decidir si se versiona en Git como referencia de esquema.
+3. Implementar paginación Room de recuerdos y fuentes y carga de vecindarios bajo demanda.
 4. Comparar búsqueda exacta paginada frente a HNSW/ANN sin cambiar el motor por intuición.
 5. Endurecer exportación/restauración y cifrado antes de incorporar síntesis generativa.
 6. Añadir pruebas end-to-end con el modelo ONNX y tokenizer reales.
 7. Completar evaluación de calidad de recuperación en español.
+8. Reintroducir CodeQL cuando el extractor Java/Kotlin sea compatible con Kotlin 2.5.0; Detekt y Android Lint no lo sustituyen.
 
 No declarar el motor semántico listo para producción ni iniciar la integración de un LLM generativo hasta superar las pruebas de integridad, privacidad, calidad y rendimiento en el dispositivo objetivo.
