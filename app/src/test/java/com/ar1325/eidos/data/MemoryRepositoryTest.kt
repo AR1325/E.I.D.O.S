@@ -142,7 +142,10 @@ class MemoryRepositoryTest {
         val id = repository.save(null, "Privado", "Contenido", null, sensitive = true)
         assertTrue(dao.findById(id)?.sensitive == true)
         repository.save(id, "Privado editado", "Contenido actualizado", null)
-        assertTrue("An ordinary edit must preserve the existing privacy classification", dao.findById(id)?.sensitive == true)
+        assertTrue(
+            "An ordinary edit must preserve the existing privacy classification",
+            dao.findById(id)?.sensitive == true
+        )
     }
 
     @Test
