@@ -206,20 +206,6 @@ class MemoryKnowledgeRepositoryTest {
         override suspend fun <T> withTransaction(block: suspend () -> T): T = block()
     }
 
-    private fun <T : Any> emptyPagingSource(): androidx.paging.PagingSource<Int, T> =
-    object : androidx.paging.PagingSource<Int, T>() {
-        override suspend fun load(
-            params: androidx.paging.PagingSource.LoadParams<Int>
-        ): androidx.paging.PagingSource.LoadResult<Int, T> =
-            androidx.paging.PagingSource.LoadResult.Page(
-                data = emptyList(),
-                prevKey = null,
-                nextKey = null
-            )
-
-        override fun getRefreshKey(state: androidx.paging.PagingState<Int, T>): Int? = null
-    }
-
     private class FakeMemoryDao : MemoryDao {
         private val items = MutableStateFlow<List<MemoryEntity>>(emptyList())
         private var nextId = 1L
@@ -316,4 +302,13 @@ class MemoryKnowledgeRepositoryTest {
             return before - items.value.size
         }
     }
+    private companion object {
+        fun <T : Any> emptyPagingSource(): androidx.paging.PagingSource<Int, T> =
+            object : androidx.paging.PagingSource<Int, T>() {
+                override suspend fun load(params: androidx.paging.PagingSource.LoadParams<Int>) =
+                    androidx.paging.PagingSource.LoadResult.Page<Int, T>(emptyList(), null, null)
+                override fun getRefreshKey(state: androidx.paging.PagingState<Int, T>): Int? = null
+            }
+    }
+
 }
