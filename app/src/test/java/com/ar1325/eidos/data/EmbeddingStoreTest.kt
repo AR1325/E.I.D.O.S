@@ -313,6 +313,8 @@ class EmbeddingStoreTest {
 
     private class FakeMemoryDao(val items: MutableMap<Long, MemoryEntity>) : MemoryDao {
         override fun observeMemories(query: SupportSQLiteQuery): Flow<List<MemoryEntity>> = emptyFlow()
+        override fun pagingMemories(query: SupportSQLiteQuery): androidx.paging.PagingSource<Int, MemoryEntity> = emptyPagingSource()
+        override fun observeRecentMemories(limit: Int): Flow<List<MemoryEntity>> = emptyFlow()
         override suspend fun findById(id: Long): MemoryEntity? = items[id]?.takeIf { it.deletedAt == null }
         override suspend fun findByIds(ids: List<Long>): List<MemoryEntity> = ids.mapNotNull(items::get).filter { it.deletedAt == null }
         override suspend fun countForEmbedding(): Int = items.values.count { it.deletedAt == null && !it.sensitive }
@@ -323,6 +325,7 @@ class EmbeddingStoreTest {
     }
 
     private class FakeSourceChunkDao(val items: MutableMap<String, SourceChunkEntity> = mutableMapOf()) : SourceChunkDao {
+        override fun pagingChunks(sourceId: String): androidx.paging.PagingSource<Int, SourceChunkEntity> = emptyPagingSource()
         override suspend fun findById(id: String): SourceChunkEntity? = items[id]
         override suspend fun findByIds(ids: List<String>): List<SourceChunkEntity> = ids.mapNotNull(items::get)
         override suspend fun findEligibleByIds(ids: List<String>): List<SourceChunkEntity> = ids.mapNotNull(items::get)
@@ -383,6 +386,12 @@ class EmbeddingStoreTest {
     }
 
     private companion object {
+        fun <T : Any> emptyPagingSource(): androidx.paging.PagingSource<Int, T> =
+            object : androidx.paging.PagingSource<Int, T>() {
+                override suspend fun load(params: androidx.paging.PagingSource.LoadParams<Int>) =
+                    androidx.paging.PagingSource.LoadResult.Page<Int, T>(emptyList(), null, null)
+                override fun getRefreshKey(state: androidx.paging.PagingState<Int, T>): Int? = null
+            }
         const val MODEL = "intfloat/multilingual-e5-small"
         const val REVISION = "test-revision"
     }

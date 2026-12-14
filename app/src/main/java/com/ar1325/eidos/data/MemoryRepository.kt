@@ -72,6 +72,9 @@ class MemoryRepository(
         return dao.observeRecentMemories(limit)
     }
 
+    suspend fun findMemoriesByIds(ids: List<Long>): List<MemoryEntity> =
+        if (ids.isEmpty()) emptyList() else dao.findByIds(ids)
+
     fun observeRevisions(memoryId: Long): Flow<List<MemoryRevisionEntity>> =
         revisionDao.observeRevisions(memoryId)
 

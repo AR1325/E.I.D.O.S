@@ -36,6 +36,11 @@ class SourceRepository(
         ),
         pagingSourceFactory = { sourceDao.pagingSources() }
     ).flow
+    fun pagedChunks(sourceId: String): Flow<PagingData<SourceChunkEntity>> = Pager(
+        config = PagingConfig(pageSize = 24, initialLoadSize = 24, prefetchDistance = 6, enablePlaceholders = false, maxSize = 72),
+        pagingSourceFactory = { sourceChunkDao.pagingChunks(sourceId) }
+    ).flow
+
     suspend fun findSource(id: String): SourceEntity? = sourceDao.findById(id)
 
     suspend fun setSensitive(sourceId: String, sensitive: Boolean) {

@@ -103,6 +103,9 @@ interface SourceChunkDao {
     @Query("SELECT * FROM source_chunks WHERE sourceId = :sourceId ORDER BY chunkIndex ASC")
     fun observeChunks(sourceId: String): Flow<List<SourceChunkEntity>>
 
+    @Query("SELECT * FROM source_chunks WHERE sourceId = :sourceId ORDER BY chunkIndex ASC")
+    fun pagingChunks(sourceId: String): androidx.paging.PagingSource<Int, SourceChunkEntity>
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertAll(chunks: List<SourceChunkEntity>)
 

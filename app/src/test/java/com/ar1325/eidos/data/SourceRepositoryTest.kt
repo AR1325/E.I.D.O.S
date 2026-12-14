@@ -28,6 +28,13 @@ class SourceRepositoryTest {
     }
 
     @Test
+    fun pagedChunksUsesSourceScopedRoomPagingSource() = runBlocking {
+        val fixture = Fixture("Chunk paging source")
+        fixture.repository.pagedChunks("source-1").first()
+        assertTrue(fixture.chunks.pagingChunksRequested)
+    }
+
+    @Test
     fun importCopiesSourceMetadataAndExtractsChunks() = runBlocking {
         val fixture = Fixture("A cognitive memory source. ".repeat(100))
         val result = fixture.repository.importDocument("content://picker/document/1")
@@ -154,6 +161,11 @@ class SourceRepositoryTest {
     }
 
     private class FakeSourceChunkDao : SourceChunkDao {
+        var pagingChunksRequested = false
+        override fun pagingChunks(sourceId: String): androidx.paging.PagingSource<Int, SourceChunkEntity> {
+            pagingChunksRequested = true
+            return emptyPagingSource()
+        }
         val items = MutableStateFlow<List<SourceChunkEntity>>(emptyList())
         override suspend fun findById(id: String): SourceChunkEntity? =
             items.value.firstOrNull { it.id == id }
