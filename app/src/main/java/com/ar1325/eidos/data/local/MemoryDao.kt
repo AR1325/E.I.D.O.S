@@ -18,6 +18,9 @@ interface MemoryDao {
     @RawQuery(observedEntities = [MemoryEntity::class])
     fun pagingMemories(query: SupportSQLiteQuery): androidx.paging.PagingSource<Int, MemoryEntity>
 
+    @RawQuery(observedEntities = [MemoryEntity::class])
+    fun observeMemoryCount(query: SupportSQLiteQuery): Flow<Int>
+
     @Query(
         "SELECT * FROM memories WHERE deletedAt IS NULL AND sensitive = 0 " +
             "ORDER BY updatedAt DESC, id DESC LIMIT :limit"
@@ -53,6 +56,9 @@ interface SourceDao {
 
     @Query("SELECT * FROM sources ORDER BY createdAt DESC, id DESC")
     fun pagingSources(): androidx.paging.PagingSource<Int, SourceEntity>
+
+    @Query("SELECT COUNT(*) FROM sources")
+    fun observeSourceCount(): Flow<Int>
 
     @Query("SELECT * FROM sources WHERE id = :id LIMIT 1")
     suspend fun findById(id: String): SourceEntity?

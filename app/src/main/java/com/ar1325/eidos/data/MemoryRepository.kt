@@ -67,13 +67,28 @@ class MemoryRepository(
         ).flow
     }
 
+    fun observeMemoryCount(query: String): Flow<Int> {
+        val expression = ftsExpression(query)
+        val sql = buildString {
+            append("SELECT COUNT(*) FROM memories WHERE deletedAt IS NULL")
+            if (expression.isNotBlank()) {
+                append(
+                    " AND sensitive = 0 AND id IN (" +
+                        "SELECT rowid FROM memories_fts WHERE memories_fts MATCH ?)"
+                )
+            }
+        }
+        val args = if (expression.isBlank()) emptyArray() else arrayOf(expression)
+        return dao.observeMemoryCount(SimpleSQLiteQuery(sql, args))
+    }
+
     fun observeRecentMemories(limit: Int): Flow<List<MemoryEntity>> {
         require(limit > 0) { "El límite de recuerdos debe ser positivo." }
         return dao.observeRecentMemories(limit)
     }
 
     suspend fun findMemoriesByIds(ids: List<Long>): List<MemoryEntity> =
-        if (ids.isEmpty()) emptyList() else dao.findByIds(ids)
+        ids.distinct().chunked(900).flatMap { batch -> dao.findByIds(batch) }
 
     fun observeRevisions(memoryId: Long): Flow<List<MemoryRevisionEntity>> =
         revisionDao.observeRevisions(memoryId)

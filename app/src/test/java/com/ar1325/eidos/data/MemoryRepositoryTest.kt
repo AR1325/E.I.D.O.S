@@ -124,6 +124,42 @@ class MemoryRepositoryTest {
     }
 
     @Test
+    fun observeMemoryCountUsesTheSameSearchAndPrivacyFilterAsTheList() = runBlocking {
+        val dao = FakeMemoryDao()
+        val repository = repository(dao, FakeMemoryRevisionDao())
+
+        repository.observeMemoryCount("CONTEXTO personal").first()
+
+        assertTrue(dao.lastCountSql.orEmpty().contains("SELECT COUNT(*)"))
+        assertTrue(dao.lastCountSql.orEmpty().contains("memories_fts MATCH ?"))
+        assertTrue(dao.lastCountSql.orEmpty().contains("sensitive = 0"))
+        assertEquals(1, dao.lastCountArgCount)
+    }
+
+    @Test
+    fun observeMemoryCountWithoutSearchIncludesSensitiveMemories() = runBlocking {
+        val dao = FakeMemoryDao()
+        val repository = repository(dao, FakeMemoryRevisionDao())
+
+        repository.observeMemoryCount("").first()
+
+        assertTrue(dao.lastCountSql.orEmpty().contains("SELECT COUNT(*)"))
+        assertTrue(!dao.lastCountSql.orEmpty().contains("memories_fts MATCH ?"))
+        assertTrue(!dao.lastCountSql.orEmpty().contains("sensitive = 0"))
+        assertEquals(0, dao.lastCountArgCount)
+    }
+
+    @Test
+    fun findMemoriesByIdsSplitsLargeIdSetsIntoSafeSqlBatches() = runBlocking {
+        val dao = FakeMemoryDao()
+        val repository = repository(dao, FakeMemoryRevisionDao())
+
+        repository.findMemoriesByIds((1L..1001L).toList())
+
+        assertEquals(listOf(900, 101), dao.findByIdsBatchSizes)
+    }
+
+    @Test
     fun deleteRemovesTheSelectedMemory() = runBlocking {
         val dao = FakeMemoryDao()
         val repository = repository(dao, FakeMemoryRevisionDao())
@@ -236,6 +272,11 @@ class MemoryRepositoryTest {
             private set
         var lastPagingArgCount: Int = 0
             private set
+        var lastCountSql: String? = null
+            private set
+        var lastCountArgCount: Int = 0
+            private set
+        val findByIdsBatchSizes = mutableListOf<Int>()
         private var nextId = 1L
 
         override fun observeMemories(query: SupportSQLiteQuery): Flow<List<MemoryEntity>> {
@@ -253,11 +294,23 @@ class MemoryRepositoryTest {
         override fun observeRecentMemories(limit: Int): Flow<List<MemoryEntity>> =
             memories.asStateFlow()
 
+        override fun observeMemoryCount(query: SupportSQLiteQuery): Flow<Int> {
+            lastCountSql = query.sql
+            lastCountArgCount = query.argCount
+            return memories.map { rows ->
+                rows.count { memory ->
+                    memory.deletedAt == null && (query.argCount == 0 || !memory.sensitive)
+                }
+            }
+        }
+
         override suspend fun findById(id: Long): MemoryEntity? =
             memories.value.firstOrNull { it.id == id }
 
-        override suspend fun findByIds(ids: List<Long>): List<MemoryEntity> =
-            memories.value.filter { it.id in ids }
+        override suspend fun findByIds(ids: List<Long>): List<MemoryEntity> {
+            findByIdsBatchSizes += ids.size
+            return memories.value.filter { it.id in ids }
+        }
 
         override suspend fun countForEmbedding(): Int =
             memories.value.count { it.deletedAt == null && !it.sensitive }

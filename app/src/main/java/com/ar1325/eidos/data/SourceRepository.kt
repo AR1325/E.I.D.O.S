@@ -26,6 +26,8 @@ class SourceRepository(
 ) {
     fun observeSources(): Flow<List<SourceEntity>> = sourceDao.observeSources()
 
+    fun observeSourceCount(): Flow<Int> = sourceDao.observeSourceCount()
+
     fun pagedSources(): Flow<PagingData<SourceEntity>> = Pager(
         config = PagingConfig(
             pageSize = 24,

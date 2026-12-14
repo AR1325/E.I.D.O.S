@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -25,6 +26,16 @@ class SourceRepositoryTest {
         fixture.repository.pagedSources().first()
 
         assertTrue(fixture.sources.pagingSourceRequested)
+    }
+
+    @Test
+    fun sourceCountReflectsPersistedSources() = runBlocking {
+        val fixture = Fixture("Source count")
+        assertEquals(0, fixture.repository.observeSourceCount().first())
+
+        fixture.repository.importDocument("content://picker/count")
+
+        assertEquals(1, fixture.repository.observeSourceCount().first())
     }
 
     @Test
@@ -124,6 +135,7 @@ class SourceRepositoryTest {
         val items = MutableStateFlow<List<SourceEntity>>(emptyList())
         var pagingSourceRequested = false
         override fun observeSources(): Flow<List<SourceEntity>> = items.asStateFlow()
+        override fun observeSourceCount(): Flow<Int> = items.map { it.size }
         override fun pagingSources(): androidx.paging.PagingSource<Int, SourceEntity> {
             pagingSourceRequested = true
             return emptyPagingSource()

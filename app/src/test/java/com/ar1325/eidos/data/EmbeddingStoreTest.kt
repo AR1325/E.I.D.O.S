@@ -314,6 +314,7 @@ class EmbeddingStoreTest {
     private class FakeMemoryDao(val items: MutableMap<Long, MemoryEntity>) : MemoryDao {
         override fun observeMemories(query: SupportSQLiteQuery): Flow<List<MemoryEntity>> = emptyFlow()
         override fun pagingMemories(query: SupportSQLiteQuery): androidx.paging.PagingSource<Int, MemoryEntity> = emptyPagingSource()
+        override fun observeMemoryCount(query: SupportSQLiteQuery): Flow<Int> = emptyFlow()
         override fun observeRecentMemories(limit: Int): Flow<List<MemoryEntity>> = emptyFlow()
         override suspend fun findById(id: Long): MemoryEntity? = items[id]?.takeIf { it.deletedAt == null }
         override suspend fun findByIds(ids: List<Long>): List<MemoryEntity> = ids.mapNotNull(items::get).filter { it.deletedAt == null }

@@ -155,6 +155,8 @@ fun EidosApp(
 
     val memoriesFlow = remember(query) { repository.pagedMemories(query) }
     val pagedMemories = memoriesFlow.collectAsLazyPagingItems()
+    val memoryCountFlow = remember(query) { repository.observeMemoryCount(query) }
+    val memoryCount by memoryCountFlow.collectAsState(initial = 0)
     val connectionMemoryPagingFlow = remember(connectionMemoryQuery) { repository.pagedMemories(connectionMemoryQuery) }
     val sourceMemoryPagingFlow = remember(sourceMemoryQuery) { repository.pagedMemories(sourceMemoryQuery) }
     val relatedMemoryIds = remember(relationships, editingMemory?.id) {
@@ -169,6 +171,8 @@ fun EidosApp(
     val pendingProposals by proposalsFlow.collectAsState(initial = emptyList())
     val sourcesFlow = remember { sourceRepository.pagedSources() }
     val pagedSources = sourcesFlow.collectAsLazyPagingItems()
+    val sourceCountFlow = remember { sourceRepository.observeSourceCount() }
+    val sourceCount by sourceCountFlow.collectAsState(initial = 0)
     var sourceLibraryVisible by remember { mutableStateOf(false) }
     var sourceEvidenceMessage by remember { mutableStateOf<String?>(null) }
     var sourceEvidenceError by remember { mutableStateOf<String?>(null) }
@@ -368,7 +372,7 @@ fun EidosApp(
                     color = MaterialTheme.colorScheme.surface
                 ) {
                     Text(
-                        "FUENTES · " + pagedSources.itemCount,
+                        "FUENTES · " + sourceCount,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 11.dp),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -425,7 +429,7 @@ fun EidosApp(
                 }
                 Spacer(Modifier.weight(1f))
                 Text(
-                    pagedMemories.itemCount.toString().padStart(2, '0'),
+                    memoryCount.toString().padStart(2, '0'),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -848,6 +852,7 @@ fun EidosApp(
                     try {
                         sourceRepository.deleteSource(currentSource.id)
                         selectedSource = null
+                        sourceMemoryQuery = ""
                         sourceEvidenceMessage = "Fuente y derivados eliminados."
                         sourceEvidenceError = null
                     } catch (error: Exception) {

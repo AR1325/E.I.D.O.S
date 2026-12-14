@@ -214,6 +214,7 @@ class MemoryKnowledgeRepositoryTest {
         override fun pagingMemories(
             query: SupportSQLiteQuery
         ): androidx.paging.PagingSource<Int, MemoryEntity> = emptyPagingSource()
+        override fun observeMemoryCount(query: SupportSQLiteQuery): Flow<Int> = MutableStateFlow(0)
         override fun observeRecentMemories(limit: Int): Flow<List<MemoryEntity>> = items.asStateFlow()
         override suspend fun findById(id: Long): MemoryEntity? = items.value.firstOrNull { it.id == id }
         override suspend fun findByIds(ids: List<Long>): List<MemoryEntity> = items.value.filter { it.id in ids }
@@ -241,6 +242,7 @@ class MemoryKnowledgeRepositoryTest {
     private class FakeSourceDao : SourceDao {
         private val items = MutableStateFlow<List<SourceEntity>>(emptyList())
         override fun observeSources(): Flow<List<SourceEntity>> = items.asStateFlow()
+        override fun observeSourceCount(): Flow<Int> = items.map { it.size }
         override fun pagingSources(): androidx.paging.PagingSource<Int, SourceEntity> = emptyPagingSource()
         override suspend fun findById(id: String): SourceEntity? = items.value.firstOrNull { it.id == id }
         override suspend fun findBySha256(sha256: String): SourceEntity? =
