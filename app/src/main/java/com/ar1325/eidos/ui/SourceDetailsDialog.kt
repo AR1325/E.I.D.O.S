@@ -30,11 +30,17 @@ fun SourceDetailsDialog(
     val chunks = chunkPagingFlow.collectAsLazyPagingItems()
     val memories = memoryPagingFlow.collectAsLazyPagingItems()
     var selectedMemoryId by remember(source.id) { mutableStateOf<Long?>(null) }
+    var selectedMemoryItem by remember(source.id) { mutableStateOf<MemoryEntity?>(null) }
     var memoryMenuExpanded by remember { mutableStateOf(false) }
     var confirmingDelete by remember { mutableStateOf(false) }
-    val selectedMemory = (0 until memories.itemCount).asSequence().mapNotNull { memories[it] }.firstOrNull { it.id == selectedMemoryId }
+    val memoryRefreshState = memories.loadState.refresh
     LaunchedEffect(source.id, memories.itemCount, selectedMemoryId) {
-        if (selectedMemoryId == null && memories.itemCount > 0) selectedMemoryId = memories[0]?.id
+        if (selectedMemoryId == null && memories.itemCount > 0) {
+            memories[0]?.let { firstMemory ->
+                selectedMemoryId = firstMemory.id
+                selectedMemoryItem = firstMemory
+            }
+        }
     }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(source.displayName) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -49,20 +55,46 @@ fun SourceDetailsDialog(
                 else "Cada fragmento conserva su rango de caracteres dentro del documento. Puedes adjuntarlo a un recuerdo como evidencia sin copiarlo manualmente.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(searchQuery, onSearchChange, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Buscar recuerdo de destino") })
-            TextButton(onClick = { memoryMenuExpanded = true }) { Text("Destino · " + (selectedMemory?.title ?: "Seleccionar recuerdo")) }
+            TextButton(onClick = { memoryMenuExpanded = true }) { Text("Destino · " + (selectedMemoryItem?.title ?: "Seleccionar recuerdo")) }
             DropdownMenu(expanded = memoryMenuExpanded, onDismissRequest = { memoryMenuExpanded = false }) {
                 LazyColumn(Modifier.heightIn(max = 240.dp)) {
                     items(memories.itemCount) { index -> memories[index]?.let { memory ->
-                        DropdownMenuItem(text = { Text(memory.title) }, onClick = { selectedMemoryId = memory.id; memoryMenuExpanded = false })
+                        DropdownMenuItem(text = { Text(memory.title) }, onClick = {
+                            selectedMemoryId = memory.id
+                            selectedMemoryItem = memory
+                            memoryMenuExpanded = false
+                        })
                     } }
+                    if (memories.itemCount == 0 && memoryRefreshState is LoadState.Loading) item {
+                        Text("Buscando recuerdos…", Modifier.padding(12.dp))
+                    }
+                    if (memories.itemCount == 0 && memoryRefreshState is LoadState.Error) item {
+                        TextButton(onClick = { memories.retry() }) { Text("No se pudieron cargar los recuerdos · Reintentar") }
+                    }
+                    if (memories.itemCount == 0 && memoryRefreshState is LoadState.NotLoading && memoryRefreshState.endOfPaginationReached) item {
+                        Text("No hay recuerdos disponibles.", Modifier.padding(12.dp))
+                    }
                     if (memories.loadState.append is LoadState.Loading) item { Text("Cargando más recuerdos…", Modifier.padding(12.dp)) }
                     if (memories.loadState.append is LoadState.Error) item { TextButton(onClick = { memories.retry() }) { Text("Reintentar") } }
                 }
             }
             statusMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             errorMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-            if (chunks.itemCount == 0 && chunks.loadState.refresh is LoadState.NotLoading) Text("Este documento no contiene texto extraíble.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            else LazyColumn(Modifier.heightIn(max = 340.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (chunks.itemCount == 0) {
+                when (val refresh = chunks.loadState.refresh) {
+                    is LoadState.Loading -> Text("Cargando fragmentos…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    is LoadState.Error -> TextButton(onClick = { chunks.retry() }) {
+                        Text("No se pudieron cargar los fragmentos · Reintentar")
+                    }
+                    is LoadState.NotLoading -> {
+                        if (refresh.endOfPaginationReached) {
+                            Text("Este documento no contiene texto extraíble.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else {
+                            Text("Cargando fragmentos…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            } else LazyColumn(Modifier.heightIn(max = 340.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(chunks.itemCount) { index -> chunks[index]?.let { chunk ->
                     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                         Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -76,7 +108,6 @@ fun SourceDetailsDialog(
                         }
                     }
                 } }
-                if (chunks.loadState.refresh is LoadState.Loading && chunks.itemCount == 0) item { Text("Cargando fragmentos…", Modifier.padding(12.dp)) }
                 if (chunks.loadState.append is LoadState.Loading) item { Text("Cargando más fragmentos…", Modifier.padding(12.dp)) }
                 if (chunks.loadState.append is LoadState.Error) item { TextButton(onClick = { chunks.retry() }) { Text("Reintentar fragmentos") } }
             }

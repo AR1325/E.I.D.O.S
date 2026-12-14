@@ -28,11 +28,12 @@ fun MemoryConnectionsDialog(
 ) {
     val memories = memoryPagingFlow.collectAsLazyPagingItems()
     var selectedTargetId by remember(currentMemory.id) { mutableStateOf<Long?>(null) }
+    var selectedTargetMemory by remember(currentMemory.id) { mutableStateOf<MemoryEntity?>(null) }
     var selectedType by remember(currentMemory.id) { mutableStateOf(RelationshipTypes.RELATED_TO) }
     var note by remember(currentMemory.id) { mutableStateOf("") }
     var targetMenuExpanded by remember { mutableStateOf(false) }
     var typeMenuExpanded by remember { mutableStateOf(false) }
-    val selectedTarget = (0 until memories.itemCount).asSequence().mapNotNull { memories[it] }.firstOrNull { it.id == selectedTargetId }
+    val memoryRefreshState = memories.loadState.refresh
     val alreadyExists = selectedTargetId?.let { id -> relationships.any {
         it.fromMemoryId == currentMemory.id && it.toMemoryId == id && it.relationshipType == selectedType
     } } ?: false
@@ -61,12 +62,25 @@ fun MemoryConnectionsDialog(
             }
             Text("Nueva conexión", style = MaterialTheme.typography.titleSmall)
             OutlinedTextField(searchQuery, onSearchChange, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Buscar recuerdo") })
-            TextButton(onClick = { targetMenuExpanded = true }) { Text(selectedTarget?.title ?: "Seleccionar recuerdo") }
+            TextButton(onClick = { targetMenuExpanded = true }) { Text(selectedTargetMemory?.title ?: "Seleccionar recuerdo") }
             DropdownMenu(expanded = targetMenuExpanded, onDismissRequest = { targetMenuExpanded = false }) {
                 LazyColumn(Modifier.heightIn(max = 260.dp)) {
                     items(memories.itemCount) { index -> memories[index]?.takeIf { it.id != currentMemory.id }?.let { candidate ->
-                        DropdownMenuItem(text = { Text(candidate.title) }, onClick = { selectedTargetId = candidate.id; targetMenuExpanded = false })
+                        DropdownMenuItem(text = { Text(candidate.title) }, onClick = {
+                            selectedTargetId = candidate.id
+                            selectedTargetMemory = candidate
+                            targetMenuExpanded = false
+                        })
                     } }
+                    if (memories.itemCount == 0 && memoryRefreshState is LoadState.Loading) item {
+                        Text("Buscando recuerdos…", Modifier.padding(12.dp))
+                    }
+                    if (memories.itemCount == 0 && memoryRefreshState is LoadState.Error) item {
+                        TextButton(onClick = { memories.retry() }) { Text("No se pudieron cargar los recuerdos · Reintentar") }
+                    }
+                    if (memories.itemCount == 0 && memoryRefreshState is LoadState.NotLoading && memoryRefreshState.endOfPaginationReached) item {
+                        Text("No se encontraron recuerdos.", Modifier.padding(12.dp))
+                    }
                     if (memories.loadState.append is LoadState.Loading) item { Text("Cargando más recuerdos…", Modifier.padding(12.dp)) }
                     if (memories.loadState.append is LoadState.Error) item { TextButton(onClick = { memories.retry() }) { Text("Reintentar") } }
                 }
@@ -84,7 +98,7 @@ fun MemoryConnectionsDialog(
     }, confirmButton = {
         TextButton(enabled = selectedTargetId != null && !alreadyExists, onClick = {
             val id = selectedTargetId ?: return@TextButton
-            onAddRelationship(id, selectedType, note.takeIf { it.isNotBlank() }); note = ""; selectedTargetId = null
+            onAddRelationship(id, selectedType, note.takeIf { it.isNotBlank() }); note = ""; selectedTargetId = null; selectedTargetMemory = null
         }) { Text("Conectar") }
     }, dismissButton = { TextButton(onClick = onDismiss) { Text("Cerrar") } }, containerColor = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(24.dp))
 }

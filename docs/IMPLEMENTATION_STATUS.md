@@ -32,7 +32,11 @@
 - Filtrado de recuerdos y fuentes sensibles durante indexación y recuperación.
 - Búsqueda y ranking fuera del dispatcher principal.
 - Índices compuestos Room para las consultas keyset.
-- Canvas del grafo limitado a 80 nodos visibles para evitar que el dibujo crezca sin límite; la lista de recuerdos conserva el conjunto completo.
+- Lista principal de recuerdos paginada con 40 elementos por página y ventana máxima de 120 elementos retenidos.
+- Biblioteca de fuentes paginada con 24 elementos por página y ventana máxima de 72 elementos retenidos.
+- Selectores de destino de conexiones y evidencias con búsqueda FTS y Paging independiente, sin cargar la colección completa de recuerdos.
+- Fragmentos de documentos cargados desde Room con Paging por fuente, 24 por página y ventana máxima de 72.
+- Canvas del grafo limitado a 80 nodos visibles; las relaciones del canvas se consultan solo para esos IDs. La vista de conexiones de un recuerdo aún observa todas sus relaciones y no está paginada.
 
 ## Base de datos y migraciones
 
@@ -56,11 +60,11 @@ La eliminación de fuentes purga los excerpts ligados, los fragmentos y sus deri
 - No se ha aprobado HNSW/ANN. Primero debe compararse con exact search para latencia, RAM y Recall@K.
 - No hay mediciones de rendimiento ni de calidad en español tomadas en el Galaxy A55 físico.
 - La síntesis de respuestas mediante un LLM local todavía no está implementada.
-- El canvas limita el dibujo a los 80 recuerdos más recientes, pero las colecciones de recuerdos y relaciones todavía se cargan completas. La paginación Room y la carga de vecindarios siguen pendientes.
+- La lista principal, la biblioteca de fuentes, los selectores de destino y los fragmentos usan Paging de Room. El grafo mantiene una ventana de 80 recuerdos recientes y consulta relaciones solo para esos IDs. La vista de conexiones de un recuerdo todavía carga su lista completa de relaciones; la paginación del grafo y la carga de vecindarios grandes siguen pendientes.
 
 ## Validación automatizada
 
-El HEAD `17a07052cef20cd031f1496fc46acc8c372d616b` pasó el workflow [Android CI](https://github.com/AR1325/E.I.D.O.S/actions/runs/49164987455): pruebas unitarias, Android Lint, Detekt, compilación del APK debug, exportación/verificación del esquema Room v10, pruebas instrumentadas de migración, instalación y lanzamiento en emulador. El workflow conserva artefactos de diagnóstico, esquema y APK.
+El HEAD `0c4b5fe708f5acce4a52f53877fd24d93a3b819b` pasó el workflow [Android CI #49224821944](https://github.com/AR1325/E.I.D.O.S/actions/runs/49224821944): pruebas unitarias, Android Lint, Detekt, compilación del APK debug, exportación/verificación del esquema Room v10, pruebas instrumentadas de migración, instalación y lanzamiento en emulador. Todos los pasos del job terminaron correctamente; se publicaron artefactos de diagnóstico, esquema y APK.
 
 La aprobación de CI no sustituye la validación física. Pendiente en Galaxy A55:
 - Carga en frío y tiempo hasta el primer embedding.
@@ -77,7 +81,7 @@ El protocolo reproducible está en [SEMANTIC_RETRIEVAL_BENCHMARK.md](SEMANTIC_RE
 
 1. Ejecutar benchmarks controlados y pruebas funcionales de privacidad en el Galaxy A55.
 2. Revisar el artefacto JSON de Room v10 generado por CI y decidir si se versiona en Git como referencia de esquema.
-3. Implementar paginación Room de recuerdos y fuentes y carga de vecindarios bajo demanda.
+3. Completar la paginación de relaciones por recuerdo y diseñar carga de vecindarios bajo demanda para grafos grandes.
 4. Comparar búsqueda exacta paginada frente a HNSW/ANN sin cambiar el motor por intuición.
 5. Endurecer exportación/restauración y cifrado antes de incorporar síntesis generativa.
 6. Añadir pruebas end-to-end con el modelo ONNX y tokenizer reales.

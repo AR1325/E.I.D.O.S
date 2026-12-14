@@ -32,6 +32,7 @@ class SourceRepositoryTest {
         val fixture = Fixture("Chunk paging source")
         fixture.repository.pagedChunks("source-1").first()
         assertTrue(fixture.chunks.pagingChunksRequested)
+        assertEquals("source-1", fixture.chunks.requestedSourceId)
     }
 
     @Test
@@ -148,8 +149,10 @@ class SourceRepositoryTest {
 
     private class FakeSourceChunkDao : SourceChunkDao {
         var pagingChunksRequested = false
+        var requestedSourceId: String? = null
         override fun pagingChunks(sourceId: String): androidx.paging.PagingSource<Int, SourceChunkEntity> {
             pagingChunksRequested = true
+            requestedSourceId = sourceId
             return emptyPagingSource()
         }
         val items = MutableStateFlow<List<SourceChunkEntity>>(emptyList())
