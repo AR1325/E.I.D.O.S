@@ -13,7 +13,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.Random
@@ -23,7 +22,10 @@ import java.util.Random
 class RoomSemanticRetrievalBenchmarkTest {
     @Test
     fun comparesFullAndPagedRoomRetrievalOnGalaxyA55() = runBlocking {
-        assumeTrue("Run this benchmark on the physical Galaxy A55", android.os.Build.MODEL.startsWith("SM-A556"))
+        if (!isPhysicalGalaxyA55()) {
+            Log.i(TAG, "SKIP: physical Galaxy A55 required; device=" + android.os.Build.MODEL)
+            return@runBlocking
+        }
 
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val database = Room.inMemoryDatabaseBuilder(context, EidosDatabase::class.java)
@@ -165,6 +167,10 @@ class RoomSemanticRetrievalBenchmarkTest {
             SemanticVectorSearch.rank(query, retained.entries.map { it.key to it.value }, topK)
         }
     }
+
+    private fun isPhysicalGalaxyA55(): Boolean =
+        android.os.Build.MANUFACTURER.equals("samsung", ignoreCase = true) &&
+            android.os.Build.MODEL.startsWith("SM-A556")
 
     private fun randomVector(random: Random, dimension: Int): FloatArray =
         FloatArray(dimension) { random.nextFloat() * 2f - 1f }

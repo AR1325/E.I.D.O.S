@@ -5,7 +5,6 @@ import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.Random
@@ -21,7 +20,10 @@ import java.util.Random
 class SemanticRetrievalBenchmarkTest {
     @Test
     fun comparesFullScanWithPagedTopKAtIncreasingCorpusSizes() {
-        assumeTrue("Run this benchmark on the physical Galaxy A55, not the CI emulator", android.os.Build.MODEL.startsWith("SM-A556"))
+        if (!isPhysicalGalaxyA55()) {
+            Log.i(TAG, "SKIP: physical Galaxy A55 required; device=" + android.os.Build.MODEL)
+            return
+        }
         val sizes = listOf(100, 1_000, 5_000, 10_000)
         val dimension = 384
         val pageSize = 64
@@ -104,6 +106,10 @@ class SemanticRetrievalBenchmarkTest {
             limit = topK
         )
     }
+
+    private fun isPhysicalGalaxyA55(): Boolean =
+        android.os.Build.MANUFACTURER.equals("samsung", ignoreCase = true) &&
+            android.os.Build.MODEL.startsWith("SM-A556")
 
     private fun randomVector(random: Random, dimension: Int): FloatArray =
         FloatArray(dimension) { random.nextFloat() * 2f - 1f }

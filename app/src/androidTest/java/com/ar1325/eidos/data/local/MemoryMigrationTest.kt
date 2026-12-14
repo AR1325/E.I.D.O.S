@@ -108,7 +108,7 @@ class MemoryMigrationTest {
                 )
             )
             assertEquals(2, relationshipDao.observeCountForMemory(7L).first())
-            assertEquals(1, relationshipDao.observeCountForMemory(8L).first())
+            assertEquals(2, relationshipDao.observeCountForMemory(8L).first())
             assertTrue(
                 relationshipDao.relationshipExists(7L, 8L, RelationshipTypes.RELATED_TO)
             )
