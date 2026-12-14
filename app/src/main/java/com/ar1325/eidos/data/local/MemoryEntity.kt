@@ -84,7 +84,8 @@ data class SourceEntity(
     val capturedAt: Long?,
     val createdAt: Long,
     val privatePath: String? = null,
-    @ColumnInfo(defaultValue = "'pending'") val ingestionStatus: String = "pending"
+    @ColumnInfo(defaultValue = "'pending'") val ingestionStatus: String = "pending",
+    @ColumnInfo(defaultValue = "0") val sensitive: Boolean = false
 )
 
 @Entity(

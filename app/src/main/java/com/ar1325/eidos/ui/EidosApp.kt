@@ -31,9 +31,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.paging.LoadState
+import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -90,21 +93,26 @@ fun EidosApp(
     learningProposalRepository: LearningProposalRepository,
     retrievalRepository: RetrievalRepository,
     localEmbeddingModelInstaller: AndroidLocalEmbeddingModelInstaller,
-    createSemanticIndexingService: () -> EmbeddingIndexingService,
-    createHybridRetrievalRepository: () -> HybridRetrievalRepository
+    createSemanticIndexingService: suspend () -> EmbeddingIndexingService,
+    createHybridRetrievalRepository: suspend () -> HybridRetrievalRepository,
+    invalidateSemanticProvider: suspend () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
     var batchCaptureVisible by remember { mutableStateOf(false) }
     var batchCaptureText by remember { mutableStateOf("") }
+    var batchCaptureSensitive by remember { mutableStateOf(false) }
     var batchCaptureSaving by remember { mutableStateOf(false) }
     var batchCaptureError by remember { mutableStateOf<String?>(null) }
     var editorVisible by remember { mutableStateOf(false) }
     var historyVisible by remember { mutableStateOf(false) }
     var connectionsVisible by remember { mutableStateOf(false) }
     var graphVisible by remember { mutableStateOf(false) }
+    var selectedSource by remember { mutableStateOf<SourceEntity?>(null) }
     var destination by remember { mutableStateOf(EidosDestination.HOME) }
     var editingMemory by remember { mutableStateOf<MemoryEntity?>(null) }
     var connectionError by remember { mutableStateOf<String?>(null) }
+    var connectionMemoryQuery by remember { mutableStateOf("") }
+    var sourceMemoryQuery by remember { mutableStateOf("") }
     var returnToGraphAfterConnections by remember { mutableStateOf(false) }
     var learningVisible by remember { mutableStateOf(false) }
     var correctionProposalId by remember { mutableStateOf<String?>(null) }
@@ -123,38 +131,50 @@ fun EidosApp(
     val revisions by (revisionsFlow ?: flowOf<List<MemoryRevisionEntity>>(emptyList()))
         .collectAsState(initial = emptyList())
 
-    val relationshipsFlow = remember(editingMemory?.id) {
-        editingMemory?.let { knowledgeRepository.observeRelationships(it.id) }
+    val relationshipCountFlow = remember(editingMemory?.id) {
+        editingMemory?.let { knowledgeRepository.observeRelationshipCount(it.id) }
     }
-    val relationships by (relationshipsFlow ?: flowOf<List<MemoryRelationshipEntity>>(emptyList()))
-        .collectAsState(initial = emptyList())
+    val relationshipCount by (relationshipCountFlow ?: flowOf(0)).collectAsState(initial = 0)
     val memoryEvidenceFlow = remember(editingMemory?.id) {
         editingMemory?.let { knowledgeRepository.observeEvidence(it.id) }
     }
     val memoryEvidence by (memoryEvidenceFlow ?: flowOf<List<MemoryEvidenceEntity>>(emptyList()))
         .collectAsState(initial = emptyList())
-    val graphRelationshipsFlow = remember { knowledgeRepository.observeAllRelationships() }
+    val graphMemoriesFlow = remember {
+        repository.observeRecentMemories(MAX_GRAPH_CANVAS_NODES + 1)
+    }
+    val graphMemoryRows by graphMemoriesFlow.collectAsState(initial = emptyList())
+    val graphMemories = graphMemoryRows.take(MAX_GRAPH_CANVAS_NODES)
+    val graphHasMoreMemories = graphMemoryRows.size > MAX_GRAPH_CANVAS_NODES
+    val graphMemoryIds = remember(graphMemories) { graphMemories.map { it.id } }
+    val graphRelationshipsFlow = remember(graphMemoryIds) {
+        knowledgeRepository.observeRelationshipsForMemories(graphMemoryIds)
+    }
     val graphRelationships by graphRelationshipsFlow.collectAsState(initial = emptyList())
 
-    val memoriesFlow = remember(query) { repository.observeMemories(query) }
-    val memories by memoriesFlow.collectAsState(initial = emptyList())
-    val allMemoriesFlow = remember { repository.observeMemories("") }
-    val allMemories by allMemoriesFlow.collectAsState(initial = emptyList())
+    val memoriesFlow = remember(query) { repository.pagedMemories(query) }
+    val pagedMemories = memoriesFlow.collectAsLazyPagingItems()
+    val memoryCountFlow = remember(query) { repository.observeMemoryCount(query) }
+    val memoryCount by memoryCountFlow.collectAsState(initial = 0)
+    val connectionMemoryPagingFlow = remember(connectionMemoryQuery) { repository.pagedMemories(connectionMemoryQuery) }
+    val connectionRelationshipsFlow = remember(editingMemory?.id) {
+        editingMemory?.let { knowledgeRepository.pagedRelationships(it.id) }
+            ?: flowOf(androidx.paging.PagingData.empty())
+    }
+    val sourceMemoryPagingFlow = remember(sourceMemoryQuery) { repository.pagedMemories(sourceMemoryQuery) }
+
     val proposalsFlow = remember { learningProposalRepository.observe(ProposalStatuses.PENDING) }
     val pendingProposals by proposalsFlow.collectAsState(initial = emptyList())
-    val sourcesFlow = remember { sourceRepository.observeSources() }
-    val sources by sourcesFlow.collectAsState(initial = emptyList())
+    val sourcesFlow = remember { sourceRepository.pagedSources() }
+    val pagedSources = sourcesFlow.collectAsLazyPagingItems()
+    val sourceCountFlow = remember { sourceRepository.observeSourceCount() }
+    val sourceCount by sourceCountFlow.collectAsState(initial = 0)
     var sourceLibraryVisible by remember { mutableStateOf(false) }
-    var selectedSource by remember { mutableStateOf<SourceEntity?>(null) }
     var sourceEvidenceMessage by remember { mutableStateOf<String?>(null) }
     var sourceEvidenceError by remember { mutableStateOf<String?>(null) }
-    val sourceChunksFlow = remember(selectedSource?.id) {
-        selectedSource?.let { sourceRepository.observeChunks(it.id) }
-    }
-    val sourceChunks by (
-        sourceChunksFlow ?: flowOf<List<SourceChunkEntity>>(emptyList())
-    ).collectAsState(initial = emptyList())
+    val sourceChunksFlow = remember(selectedSource?.id) { selectedSource?.let { sourceRepository.pagedChunks(it.id) } }
     var sourceImporting by remember { mutableStateOf(false) }
+    var newSourceSensitive by remember { mutableStateOf(false) }
     var sourceStatusMessage by remember { mutableStateOf<String?>(null) }
     var sourceErrorMessage by remember { mutableStateOf<String?>(null) }
     var localModelVerification by remember { mutableStateOf<LocalModelAssetVerification?>(null) }
@@ -194,7 +214,7 @@ fun EidosApp(
                 sourceStatusMessage = null
                 sourceErrorMessage = null
                 try {
-                    val result = sourceRepository.importDocument(uri.toString())
+                    val result = sourceRepository.importDocument(uri.toString(), sensitive = newSourceSensitive)
                     sourceStatusMessage = if (result.duplicate) {
                         "Este documento ya existe. No se creó una copia duplicada."
                     } else {
@@ -218,6 +238,7 @@ fun EidosApp(
                 localModelMessage = null
                 localModelError = null
                 try {
+                    invalidateSemanticProvider()
                     localModelVerification = localEmbeddingModelInstaller.installModel(uri.toString())
                     localModelMessage = if (localModelVerification?.isReady == true) {
                         "Modelo ONNX verificado y guardado en almacenamiento privado."
@@ -243,6 +264,7 @@ fun EidosApp(
                 localModelMessage = null
                 localModelError = null
                 try {
+                    invalidateSemanticProvider()
                     localModelVerification = localEmbeddingModelInstaller.installTokenizer(uri.toString())
                     localModelMessage = if (localModelVerification?.isReady == true) {
                         "Modelo y tokenizer verificados. El motor ya puede inicializarse localmente."
@@ -346,7 +368,7 @@ fun EidosApp(
                     color = MaterialTheme.colorScheme.surface
                 ) {
                     Text(
-                        "FUENTES · " + sources.size,
+                        "FUENTES · " + sourceCount,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 11.dp),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -379,6 +401,7 @@ fun EidosApp(
                     onClick = {
                         batchCaptureText = ""
                         batchCaptureError = null
+                        batchCaptureSensitive = false
                         batchCaptureVisible = true
                     }
                 ) {
@@ -402,32 +425,60 @@ fun EidosApp(
                 }
                 Spacer(Modifier.weight(1f))
                 Text(
-                    memories.size.toString().padStart(2, '0'),
+                    memoryCount.toString().padStart(2, '0'),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             Spacer(Modifier.size(10.dp))
 
-            if (memories.isEmpty()) {
-                EmptyMemoryState(
-                    hasQuery = query.isNotBlank(),
-                    modifier = Modifier.weight(1f)
-                )
+            if (pagedMemories.itemCount == 0) {
+                when (pagedMemories.loadState.refresh) {
+                    is LoadState.Loading -> Text(
+                        "Cargando recuerdos…",
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    is LoadState.Error -> TextButton(
+                        onClick = { pagedMemories.retry() },
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                    ) { Text("No se pudieron cargar los recuerdos · Reintentar") }
+                    else -> EmptyMemoryState(
+                        hasQuery = query.isNotBlank(),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    items(memories, key = { it.id }) { memory ->
-                        MemoryCard(
-                            memory = memory,
-                            onClick = {
-                                editingMemory = memory
-                                connectionError = null
-                                editorVisible = true
+                    items(pagedMemories.itemCount) { index ->
+                        pagedMemories[index]?.let { memory ->
+                            MemoryCard(
+                                memory = memory,
+                                onClick = {
+                                    editingMemory = memory
+                                    connectionError = null
+                                    editorVisible = true
+                                }
+                            )
+                        }
+                    }
+                    when (pagedMemories.loadState.append) {
+                        is LoadState.Loading -> item {
+                            Text(
+                                "Cargando más recuerdos…",
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        is LoadState.Error -> item {
+                            TextButton(onClick = { pagedMemories.retry() }) {
+                                Text("No se pudieron cargar más recuerdos · Reintentar")
                             }
-                        )
+                        }
+                        else -> Unit
                     }
                     item { Spacer(Modifier.size(82.dp)) }
                 }
@@ -437,8 +488,9 @@ fun EidosApp(
                     when (destination) {
                     EidosDestination.HOME -> Unit
                     EidosDestination.EXPLORE -> EidosGraphScreen(
-                        memories = allMemories,
+                        memories = graphMemories,
                         relationships = graphRelationships,
+                        hasMoreMemories = graphHasMoreMemories,
                         onOpenMemory = { memory ->
                             editingMemory = memory
                             returnToGraphAfterConnections = false
@@ -453,8 +505,10 @@ fun EidosApp(
                         }
                     )
                     EidosDestination.SOURCES -> EidosSourcesScreen(
-                        sources = sources,
+                        sources = pagedSources,
                         importing = sourceImporting,
+                        importSensitive = newSourceSensitive,
+                        onImportSensitiveChange = { newSourceSensitive = it },
                         onImport = {
                             documentPicker.launch(
                                 arrayOf("text/*", "application/json", "application/xml", "application/yaml", "application/x-yaml")
@@ -489,11 +543,7 @@ fun EidosApp(
                                     } catch (error: Exception) {
                                         localModelError = error.message ?: "No se pudo completar el indexado local."
                                     } finally {
-                                        try {
-                                            service?.unload()
-                                        } catch (_: Exception) {
-                                            // The provider releases native memory on its own cancellation-safe path.
-                                        }
+                                        // The application owns the shared provider and releases it under memory pressure.
                                         localModelIndexing = false
                                         localModelIndexJob = null
                                     }
@@ -524,11 +574,7 @@ fun EidosApp(
                                     } catch (error: Exception) {
                                         localModelTestError = error.message ?: "No se pudo ejecutar el motor semántico local."
                                     } finally {
-                                        try {
-                                            indexingService?.unload()
-                                        } catch (_: Exception) {
-                                            // The smoke-test result is already captured; release failure is shown on the next provider creation.
-                                        }
+                                        // Keep the shared ONNX session warm for the next local operation.
                                         localModelTesting = false
                                     }
                                 }
@@ -606,11 +652,7 @@ fun EidosApp(
                                     } catch (error: Exception) {
                                         retrievalError = error.message ?: "No se pudo buscar en la memoria local."
                                     } finally {
-                                        try {
-                                            hybridRepository?.unload()
-                                        } catch (_: Exception) {
-                                            // The next query starts with a fresh provider if native release fails.
-                                        }
+                                        // The application owns and reuses the provider across queries.
                                         retrievalLoading = false
                                     }
                                 }
@@ -642,7 +684,7 @@ fun EidosApp(
 
     if (graphVisible) {
         EidosGraphDialog(
-            memories = allMemories,
+            memories = graphMemories,
             relationships = graphRelationships,
             onOpenMemory = { memory ->
                 graphVisible = false
@@ -713,8 +755,10 @@ fun EidosApp(
 
     if (sourceLibraryVisible) {
         SourceLibraryDialog(
-            sources = sources,
+            sources = pagedSources,
             importing = sourceImporting,
+            importSensitive = newSourceSensitive,
+            onImportSensitiveChange = { newSourceSensitive = it },
             statusMessage = sourceStatusMessage,
             errorMessage = sourceErrorMessage,
             onImport = {
@@ -742,9 +786,11 @@ fun EidosApp(
         CaptureBatchDialog(
             rawText = batchCaptureText,
             onRawTextChange = { batchCaptureText = it },
+            sensitive = batchCaptureSensitive,
+            onSensitiveChange = { batchCaptureSensitive = it },
             isSaving = batchCaptureSaving,
             errorMessage = batchCaptureError,
-            onSave = { blocks ->
+            onSave = { blocks, sensitive ->
                 scope.launch {
                     batchCaptureSaving = true
                     batchCaptureError = null
@@ -752,7 +798,7 @@ fun EidosApp(
                         val drafts = blocks.mapIndexed { index, block ->
                             val heading = block.lineSequence().firstOrNull().orEmpty().trim()
                             val title = heading.take(72).ifBlank { "Captura " + (index + 1) }
-                            MemoryDraft(title = title, content = block)
+                            MemoryDraft(title = title, content = block, sensitive = sensitive)
                         }
                         repository.saveBatch(drafts)
                         batchCaptureText = ""
@@ -775,10 +821,41 @@ fun EidosApp(
     selectedSource?.let { currentSource ->
         SourceDetailsDialog(
             source = currentSource,
-            chunks = sourceChunks,
-            memories = allMemories,
+            chunkPagingFlow = sourceChunksFlow ?: flowOf(androidx.paging.PagingData.empty()),
+            memoryPagingFlow = sourceMemoryPagingFlow,
+            searchQuery = sourceMemoryQuery,
+            onSearchChange = { sourceMemoryQuery = it },
             statusMessage = sourceEvidenceMessage,
             errorMessage = sourceEvidenceError,
+            onSetSensitive = { sensitive ->
+                scope.launch {
+                    try {
+                        sourceRepository.setSensitive(currentSource.id, sensitive)
+                        selectedSource = currentSource.copy(sensitive = sensitive)
+                        sourceEvidenceMessage = if (sensitive) {
+                            "Fuente protegida: excluida de búsqueda e indexación semántica."
+                        } else {
+                            "Fuente disponible para búsqueda e indexación local."
+                        }
+                        sourceEvidenceError = null
+                    } catch (error: Exception) {
+                        sourceEvidenceError = error.message ?: "No se pudo cambiar la clasificación de privacidad."
+                    }
+                }
+            },
+            onDelete = {
+                scope.launch {
+                    try {
+                        sourceRepository.deleteSource(currentSource.id)
+                        selectedSource = null
+                        sourceMemoryQuery = ""
+                        sourceEvidenceMessage = "Fuente y derivados eliminados."
+                        sourceEvidenceError = null
+                    } catch (error: Exception) {
+                        sourceEvidenceError = error.message ?: "No se pudo eliminar completamente la fuente."
+                    }
+                }
+            },
             onAttachEvidence = { memoryId, chunk ->
                 scope.launch {
                     try {
@@ -799,7 +876,7 @@ fun EidosApp(
                     }
                 }
             },
-            onDismiss = { selectedSource = null }
+            onDismiss = { selectedSource = null; sourceMemoryQuery = "" }
         )
     }
 
@@ -808,7 +885,7 @@ fun EidosApp(
             memory = editingMemory,
             revisions = revisions,
             evidence = memoryEvidence,
-            relationshipCount = relationships.size,
+            relationshipCount = relationshipCount,
             onShowHistory = {
                 editorVisible = false
                 historyVisible = true
@@ -816,10 +893,11 @@ fun EidosApp(
             onShowConnections = {
                 editorVisible = false
                 connectionError = null
+                connectionMemoryQuery = ""
                 connectionsVisible = true
             },
             onDismiss = { editorVisible = false },
-            onSave = { title, content, memoryType, epistemicStatus ->
+            onSave = { title, content, memoryType, epistemicStatus, sensitive ->
                 scope.launch {
                     repository.save(
                         id = editingMemory?.id,
@@ -827,12 +905,13 @@ fun EidosApp(
                         content = content,
                         createdAt = editingMemory?.createdAt,
                         memoryType = memoryType,
-                        epistemicStatus = epistemicStatus
+                        epistemicStatus = epistemicStatus,
+                        sensitive = sensitive
                     )
                     editorVisible = false
                 }
             },
-            onSaveAndContinue = { title, content, memoryType, epistemicStatus ->
+            onSaveAndContinue = { title, content, memoryType, epistemicStatus, sensitive ->
                 scope.launch {
                     repository.save(
                         id = null,
@@ -840,7 +919,8 @@ fun EidosApp(
                         content = content,
                         createdAt = null,
                         memoryType = memoryType,
-                        epistemicStatus = epistemicStatus
+                        epistemicStatus = epistemicStatus,
+                        sensitive = sensitive
                     )
                 }
             },
@@ -870,9 +950,17 @@ fun EidosApp(
         editingMemory?.let { currentMemory ->
             MemoryConnectionsDialog(
                 currentMemory = currentMemory,
-                memories = allMemories,
-                relationships = relationships,
+                memoryPagingFlow = connectionMemoryPagingFlow,
+                relationshipPagingFlow = connectionRelationshipsFlow,
                 errorMessage = connectionError,
+                searchQuery = connectionMemoryQuery,
+                onSearchChange = { connectionMemoryQuery = it },
+                onFindMemoryTitle = { memoryId ->
+                    repository.findMemoriesByIds(listOf(memoryId)).firstOrNull()?.title
+                },
+                onRelationshipExists = { targetId, type ->
+                    knowledgeRepository.relationshipExists(currentMemory.id, targetId, type)
+                },
                 onAddRelationship = { targetId, type, note ->
                     scope.launch {
                         try {
@@ -900,6 +988,7 @@ fun EidosApp(
                 },
                 onDismiss = {
                     connectionsVisible = false
+                    connectionMemoryQuery = ""
                     editorVisible = editingMemory != null && !returnToGraphAfterConnections
                     returnToGraphAfterConnections = false
                     connectionError = null
@@ -929,7 +1018,7 @@ private fun LearningProposalsDialog(
         text = {
             Column(modifier = Modifier.heightIn(max = 480.dp)) {
                 Text(
-                    "EIDOS no incorpora estos hallazgos por su cuenta. Revisa cada propuesta.",
+                    "EIDOS no incorpora estos hallazgos por su cuenta. Aprobar, rechazar o corregir registra tu revisión; no reescribe recuerdos automáticamente.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -984,7 +1073,7 @@ private fun LearningProposalsDialog(
                                     } else {
                                         Row {
                                             TextButton(onClick = { onAccept(proposal) }) {
-                                                Text("Aceptar")
+                                                Text("Registrar aprobación")
                                             }
                                             TextButton(onClick = { onReject(proposal) }) {
                                                 Text("Rechazar")
@@ -1076,6 +1165,13 @@ private fun MemoryCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.secondary
                 )
+                if (memory.sensitive) {
+                    Text(
+                        "SENSIBLE · EXCLUIDO DE BÚSQUEDA",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                }
             }
         }
     }
@@ -1121,9 +1217,11 @@ private fun EmptyMemoryState(
 private fun CaptureBatchDialog(
     rawText: String,
     onRawTextChange: (String) -> Unit,
+    sensitive: Boolean,
+    onSensitiveChange: (Boolean) -> Unit,
     isSaving: Boolean,
     errorMessage: String?,
-    onSave: (List<String>) -> Unit,
+    onSave: (List<String>, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     val blocks = remember(rawText) { parseCaptureBlocks(rawText) }
@@ -1143,6 +1241,13 @@ private fun CaptureBatchDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Captura sensible", style = MaterialTheme.typography.bodyMedium)
+                        Text("Todos los bloques quedarán excluidos de búsqueda e indexación semántica.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = sensitive, onCheckedChange = onSensitiveChange)
+                }
                 OutlinedTextField(
                     value = rawText,
                     onValueChange = onRawTextChange,
@@ -1183,7 +1288,7 @@ private fun CaptureBatchDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(blocks) },
+                onClick = { onSave(blocks, sensitive) },
                 enabled = blocks.isNotEmpty() && !isSaving
             ) {
                 Text(
@@ -1281,8 +1386,8 @@ private fun MemoryEditorDialog(
     onShowHistory: () -> Unit,
     onShowConnections: () -> Unit,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, String) -> Unit,
-    onSaveAndContinue: (String, String, String, String) -> Unit,
+    onSave: (String, String, String, String, Boolean) -> Unit,
+    onSaveAndContinue: (String, String, String, String, Boolean) -> Unit,
     onDelete: (() -> Unit)?
 ) {
     var title by remember(memory?.id) { mutableStateOf(memory?.title.orEmpty()) }
@@ -1293,6 +1398,7 @@ private fun MemoryEditorDialog(
     var selectedStatus by remember(memory?.id) {
         mutableStateOf(memory?.epistemicStatus ?: EpistemicStatuses.ASSERTED)
     }
+    var sensitive by remember(memory?.id) { mutableStateOf(memory?.sensitive ?: false) }
     var typeMenuExpanded by remember { mutableStateOf(false) }
     var statusMenuExpanded by remember { mutableStateOf(false) }
     var savedNotice by remember(memory?.id) { mutableStateOf(false) }
@@ -1401,6 +1507,13 @@ private fun MemoryEditorDialog(
                         )
                     }
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Contenido sensible", style = MaterialTheme.typography.bodyMedium)
+                        Text("Se excluye de búsqueda e indexación semántica.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = sensitive, onCheckedChange = { sensitive = it })
+                }
                 TextButton(onClick = { statusMenuExpanded = true }) {
                     Text("Estado · " + epistemicStatusLabel(selectedStatus))
                 }
@@ -1441,7 +1554,7 @@ private fun MemoryEditorDialog(
                 if (memory == null) {
                     TextButton(
                         onClick = {
-                            onSaveAndContinue(title, content, selectedType, selectedStatus)
+                            onSaveAndContinue(title, content, selectedType, selectedStatus, sensitive)
                             title = ""
                             content = ""
                             selectedType = MemoryTypes.NOTE
@@ -1454,7 +1567,7 @@ private fun MemoryEditorDialog(
                     }
                 }
                 TextButton(
-                    onClick = { onSave(title, content, selectedType, selectedStatus) },
+                    onClick = { onSave(title, content, selectedType, selectedStatus, sensitive) },
                     enabled = title.isNotBlank() || content.isNotBlank()
                 ) {
                     Text("Guardar")

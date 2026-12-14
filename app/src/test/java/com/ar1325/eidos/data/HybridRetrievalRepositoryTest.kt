@@ -35,7 +35,7 @@ class HybridRetrievalRepositoryTest {
             sourceRows = listOf(SourceChunkSearchRow(chunk, "notes.md", "text/markdown")),
             evidence = listOf(evidenceMemory),
             relationships = listOf(relationship),
-            memories = listOf(graphNeighbor)
+            memories = listOf(lexicalMemory, semanticMemory, graphNeighbor)
         )
         val lexical = RetrievalResult(
             query = "astronomía",
@@ -71,6 +71,99 @@ class HybridRetrievalRepositoryTest {
         assertEquals(listOf(graphNeighbor), result.relatedMemories)
         assertNotNull(result.hits[1].cosineSimilarity)
         assertTrue(dao.requestedSourceIds.contains("source-1"))
+    }
+
+    @Test
+    fun semanticSearchPagesCandidatesAndKeepsOnlyTheGlobalTopK() = runBlocking {
+        val all = (1L..130L).map { id ->
+            val vector = if (id == 130L) floatArrayOf(1f, 0f) else floatArrayOf(0f, 1f)
+            CurrentMemoryEmbedding(memory(id, "Recuerdo $id"), vector)
+        }
+        var memoryPageCalls = 0
+        var fullMemoryReads = 0
+        val pagedCandidates = object : SemanticEmbeddingCandidates {
+            override suspend fun currentMemoryEmbeddings(
+                modelId: String,
+                modelRevision: String
+            ): List<CurrentMemoryEmbedding> {
+                fullMemoryReads++
+                return all
+            }
+
+            override suspend fun currentSourceChunkEmbeddings(
+                modelId: String,
+                modelRevision: String
+            ): List<CurrentSourceChunkEmbedding> = emptyList()
+
+            override suspend fun currentMemoryEmbeddingsPage(
+                modelId: String,
+                modelRevision: String,
+                afterMemoryId: Long,
+                limit: Int
+            ): MemoryEmbeddingCandidatePage {
+                memoryPageCalls++
+                val remaining = all.filter { it.memory.id > afterMemoryId }
+                val items = remaining.take(limit)
+                return MemoryEmbeddingCandidatePage(
+                    items = items,
+                    nextAfterId = items.lastOrNull()?.memory?.id,
+                    hasMore = remaining.size > limit
+                )
+            }
+
+            override suspend fun currentSourceChunkEmbeddingsPage(
+                modelId: String,
+                modelRevision: String,
+                afterChunkId: String,
+                limit: Int
+            ) = SourceChunkEmbeddingCandidatePage(emptyList(), null, false)
+        }
+        val dao = FakeRetrievalDao(memories = all.map { it.memory })
+        val repository = HybridRetrievalRepository(
+            lexicalSearch = { RetrievalResult.empty(it) },
+            embedQuery = { floatArrayOf(1f, 0f) },
+            modelId = "test-model",
+            modelRevision = "r1",
+            semanticCandidates = pagedCandidates,
+            dao = dao
+        )
+
+        val result = repository.search("consulta", limit = 3)
+
+        assertEquals(3, memoryPageCalls)
+        assertEquals(0, fullMemoryReads)
+        assertEquals("memory:130", result.hits.first().candidate.stableKey)
+        assertEquals(3, result.hits.size)
+    }
+
+    @Test
+    fun semanticRankingComparesMemoryAndSourceChunksInOneGlobalCandidateSet() = runBlocking {
+        val memoryHit = memory(1L, "Recuerdo poco similar")
+        val chunk = SourceChunkEntity(
+            id = "chunk-best", sourceId = "source-best", chunkIndex = 0,
+            content = "El fragmento más relevante", charStart = 0, charEnd = 27, createdAt = 1L
+        )
+        val candidates = FakeCandidates(
+            memories = listOf(CurrentMemoryEmbedding(memoryHit, floatArrayOf(0f, 1f))),
+            chunks = listOf(CurrentSourceChunkEmbedding(chunk, floatArrayOf(1f, 0f)))
+        )
+        val dao = FakeRetrievalDao(
+            sourceRows = listOf(SourceChunkSearchRow(chunk, "research.txt", "text/plain"))
+        )
+        val repository = HybridRetrievalRepository(
+            lexicalSearch = { RetrievalResult.empty(it) },
+            embedQuery = { floatArrayOf(1f, 0f) },
+            modelId = "test-model",
+            modelRevision = "r1",
+            semanticCandidates = candidates,
+            dao = dao
+        )
+
+        val result = repository.search("consulta")
+
+        assertEquals("source:chunk-best", result.hits.first().candidate.stableKey)
+        assertEquals(1f, result.hits.first().cosineSimilarity ?: 0f, 0.00001f)
+        assertEquals("research.txt", (result.hits.first().candidate as HybridRetrievalCandidate.SourceHit).source.sourceName)
     }
 
     @Test
@@ -112,6 +205,20 @@ class HybridRetrievalRepositoryTest {
     ) : SemanticEmbeddingCandidates {
         override suspend fun currentMemoryEmbeddings(modelId: String, modelRevision: String) = memories
         override suspend fun currentSourceChunkEmbeddings(modelId: String, modelRevision: String) = chunks
+        override suspend fun currentMemoryEmbeddingsPage(
+            modelId: String, modelRevision: String, afterMemoryId: Long, limit: Int
+        ): MemoryEmbeddingCandidatePage {
+            val remaining = memories.filter { it.memory.id > afterMemoryId }.sortedBy { it.memory.id }
+            val items = remaining.take(limit)
+            return MemoryEmbeddingCandidatePage(items, items.lastOrNull()?.memory?.id, remaining.size > limit)
+        }
+        override suspend fun currentSourceChunkEmbeddingsPage(
+            modelId: String, modelRevision: String, afterChunkId: String, limit: Int
+        ): SourceChunkEmbeddingCandidatePage {
+            val remaining = chunks.filter { it.chunk.id > afterChunkId }.sortedBy { it.chunk.id }
+            val items = remaining.take(limit)
+            return SourceChunkEmbeddingCandidatePage(items, items.lastOrNull()?.chunk?.id, remaining.size > limit)
+        }
     }
 
     private class FakeRetrievalDao(

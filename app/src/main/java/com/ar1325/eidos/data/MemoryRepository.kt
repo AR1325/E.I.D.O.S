@@ -7,6 +7,9 @@ import com.ar1325.eidos.data.local.MemoryRevisionDao
 import com.ar1325.eidos.data.local.MemoryRevisionEntity
 import com.ar1325.eidos.data.local.MemoryTypes
 import kotlinx.coroutines.flow.Flow
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.PagingData
 import androidx.sqlite.db.SimpleSQLiteQuery
 import java.text.Normalizer
 import java.util.Locale
@@ -16,7 +19,8 @@ data class MemoryDraft(
     val title: String,
     val content: String,
     val memoryType: String = MemoryTypes.NOTE,
-    val epistemicStatus: String = EpistemicStatuses.ASSERTED
+    val epistemicStatus: String = EpistemicStatuses.ASSERTED,
+    val sensitive: Boolean = false
 )
 
 class MemoryRepository(
@@ -29,13 +33,62 @@ class MemoryRepository(
         val sql = if (expression.isBlank()) {
             "SELECT * FROM memories WHERE deletedAt IS NULL ORDER BY updatedAt DESC"
         } else {
-            "SELECT * FROM memories WHERE deletedAt IS NULL AND id IN (" +
+            "SELECT * FROM memories WHERE deletedAt IS NULL AND sensitive = 0 AND id IN (" +
                 "SELECT rowid FROM memories_fts WHERE memories_fts MATCH ?) " +
                 "ORDER BY updatedAt DESC"
         }
         val args = if (expression.isBlank()) emptyArray() else arrayOf(expression)
         return dao.observeMemories(SimpleSQLiteQuery(sql, args))
     }
+
+    fun pagedMemories(query: String): Flow<PagingData<MemoryEntity>> {
+        val expression = ftsExpression(query)
+        val sql = buildString {
+            append("SELECT * FROM memories WHERE deletedAt IS NULL")
+            if (expression.isNotBlank()) {
+                append(
+                    " AND sensitive = 0 AND id IN (" +
+                        "SELECT rowid FROM memories_fts WHERE memories_fts MATCH ?)"
+                )
+            }
+            append(" ORDER BY updatedAt DESC, id DESC")
+        }
+        val args = if (expression.isBlank()) emptyArray() else arrayOf(expression)
+        val pagingQuery = SimpleSQLiteQuery(sql, args)
+        return Pager(
+            config = PagingConfig(
+                pageSize = 40,
+                initialLoadSize = 40,
+                prefetchDistance = 8,
+                enablePlaceholders = false,
+                maxSize = 120
+            ),
+            pagingSourceFactory = { dao.pagingMemories(pagingQuery) }
+        ).flow
+    }
+
+    fun observeMemoryCount(query: String): Flow<Int> {
+        val expression = ftsExpression(query)
+        val sql = buildString {
+            append("SELECT COUNT(*) FROM memories WHERE deletedAt IS NULL")
+            if (expression.isNotBlank()) {
+                append(
+                    " AND sensitive = 0 AND id IN (" +
+                        "SELECT rowid FROM memories_fts WHERE memories_fts MATCH ?)"
+                )
+            }
+        }
+        val args = if (expression.isBlank()) emptyArray() else arrayOf(expression)
+        return dao.observeMemoryCount(SimpleSQLiteQuery(sql, args))
+    }
+
+    fun observeRecentMemories(limit: Int): Flow<List<MemoryEntity>> {
+        require(limit > 0) { "El límite de recuerdos debe ser positivo." }
+        return dao.observeRecentMemories(limit)
+    }
+
+    suspend fun findMemoriesByIds(ids: List<Long>): List<MemoryEntity> =
+        ids.distinct().chunked(900).flatMap { batch -> dao.findByIds(batch) }
 
     fun observeRevisions(memoryId: Long): Flow<List<MemoryRevisionEntity>> =
         revisionDao.observeRevisions(memoryId)
@@ -46,9 +99,10 @@ class MemoryRepository(
         content: String,
         createdAt: Long?,
         memoryType: String? = null,
-        epistemicStatus: String? = null
+        epistemicStatus: String? = null,
+        sensitive: Boolean? = null
     ): Long = transactionRunner.withTransaction {
-        saveInsideTransaction(id, title, content, createdAt, memoryType, epistemicStatus)
+        saveInsideTransaction(id, title, content, createdAt, memoryType, epistemicStatus, sensitive)
     }
 
     /**
@@ -66,7 +120,8 @@ class MemoryRepository(
                     content = draft.content,
                     createdAt = null,
                     memoryType = draft.memoryType,
-                    epistemicStatus = draft.epistemicStatus
+                    epistemicStatus = draft.epistemicStatus,
+                    sensitive = draft.sensitive
                 )
             }
         }
@@ -78,7 +133,8 @@ class MemoryRepository(
         content: String,
         createdAt: Long?,
         memoryType: String?,
-        epistemicStatus: String?
+        epistemicStatus: String?,
+        sensitive: Boolean?
     ): Long {
         val existing = id?.let { requestedId ->
             dao.findById(requestedId)
@@ -90,13 +146,15 @@ class MemoryRepository(
             ?: existing?.memoryType ?: MemoryTypes.NOTE
         val selectedStatus = epistemicStatus?.takeIf { it in EpistemicStatuses.all }
             ?: existing?.epistemicStatus ?: EpistemicStatuses.ASSERTED
+        val selectedSensitive = sensitive ?: existing?.sensitive ?: false
 
         if (
             existing != null &&
             existing.title == cleanTitle &&
             existing.content == cleanContent &&
             existing.memoryType == selectedType &&
-            existing.epistemicStatus == selectedStatus
+            existing.epistemicStatus == selectedStatus &&
+            existing.sensitive == selectedSensitive
         ) {
             return existing.id
         }
@@ -137,7 +195,7 @@ class MemoryRepository(
                 validTo = null,
                 currentRevisionId = null,
                 deletedAt = null,
-                sensitive = false
+                sensitive = selectedSensitive
             )
         } else {
             existing.copy(
@@ -149,7 +207,8 @@ class MemoryRepository(
                 updatedAt = now,
                 recordedAt = now,
                 validFrom = now,
-                validTo = null
+                validTo = null,
+                sensitive = selectedSensitive
             )
         }
 

@@ -9,7 +9,11 @@ import com.ar1325.eidos.data.local.MemoryRelationshipEntity
 import com.ar1325.eidos.data.local.RelationshipStatuses
 import com.ar1325.eidos.data.local.RelationshipTypes
 import com.ar1325.eidos.data.local.SourceDao
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.PagingData
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import java.util.UUID
 
 class MemoryKnowledgeRepository(
@@ -22,8 +26,41 @@ class MemoryKnowledgeRepository(
     fun observeRelationships(memoryId: Long): Flow<List<MemoryRelationshipEntity>> =
         relationshipDao.observeForMemory(memoryId)
 
+    fun pagedRelationships(memoryId: Long): Flow<PagingData<MemoryRelationshipEntity>> = Pager(
+        config = PagingConfig(
+            pageSize = 20,
+            initialLoadSize = 20,
+            prefetchDistance = 5,
+            enablePlaceholders = false,
+            maxSize = 60
+        ),
+        pagingSourceFactory = { relationshipDao.pagingForMemory(memoryId) }
+    ).flow
+
+    fun observeRelationshipCount(memoryId: Long): Flow<Int> =
+        relationshipDao.observeCountForMemory(memoryId)
+
+suspend fun relationshipExists(
+        fromMemoryId: Long,
+        toMemoryId: Long,
+        relationshipType: String
+    ): Boolean = relationshipDao.relationshipExists(
+        fromMemoryId,
+        toMemoryId,
+        relationshipType
+    )
+
     fun observeAllRelationships(): Flow<List<MemoryRelationshipEntity>> =
         relationshipDao.observeAll()
+
+    fun observeRelationshipsForMemories(memoryIds: List<Long>): Flow<List<MemoryRelationshipEntity>> {
+        val distinctIds = memoryIds.distinct()
+        return if (distinctIds.isEmpty()) {
+            flowOf(emptyList())
+        } else {
+            relationshipDao.observeForMemories(distinctIds)
+        }
+    }
 
     fun observeEvidence(memoryId: Long): Flow<List<MemoryEvidenceEntity>> =
         evidenceDao.observeForMemory(memoryId)
@@ -87,8 +124,10 @@ class MemoryKnowledgeRepository(
             "El recuerdo asociado no existe."
         }
         if (sourceId != null) {
-            require(sourceDao.findById(sourceId) != null) {
-                "La fuente asociada no existe."
+            val source = sourceDao.findById(sourceId)
+                ?: throw IllegalArgumentException("La fuente asociada no existe.")
+            require(!source.sensitive) {
+                "No se puede copiar evidencia de una fuente clasificada como sensible."
             }
         }
         require(evidenceType.isNotBlank()) { "El tipo de evidencia es obligatorio." }

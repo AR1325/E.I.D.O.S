@@ -8,6 +8,7 @@ import androidx.sqlite.db.SupportSQLiteQuery
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -101,6 +102,64 @@ class MemoryRepositoryTest {
     }
 
     @Test
+    fun pagedMemoriesUsesTheSanitizedFullTextExpression() = runBlocking {
+        val dao = FakeMemoryDao()
+        val repository = repository(dao, FakeMemoryRevisionDao())
+
+        repository.pagedMemories("CONTEXTO personal").first()
+
+        assertTrue(dao.lastPagingSql.orEmpty().contains("memories_fts MATCH ?"))
+        assertEquals(1, dao.lastPagingArgCount)
+    }
+
+    @Test
+    fun pagedMemoriesLeavesUnfilteredListUnrestrictedBySearchPrivacyFilter() = runBlocking {
+        val dao = FakeMemoryDao()
+        val repository = repository(dao, FakeMemoryRevisionDao())
+
+        repository.pagedMemories("").first()
+
+        assertTrue(!dao.lastPagingSql.orEmpty().contains("memories_fts MATCH ?"))
+        assertEquals(0, dao.lastPagingArgCount)
+    }
+
+    @Test
+    fun observeMemoryCountUsesTheSameSearchAndPrivacyFilterAsTheList() = runBlocking {
+        val dao = FakeMemoryDao()
+        val repository = repository(dao, FakeMemoryRevisionDao())
+
+        repository.observeMemoryCount("CONTEXTO personal").first()
+
+        assertTrue(dao.lastCountSql.orEmpty().contains("SELECT COUNT(*)"))
+        assertTrue(dao.lastCountSql.orEmpty().contains("memories_fts MATCH ?"))
+        assertTrue(dao.lastCountSql.orEmpty().contains("sensitive = 0"))
+        assertEquals(1, dao.lastCountArgCount)
+    }
+
+    @Test
+    fun observeMemoryCountWithoutSearchIncludesSensitiveMemories() = runBlocking {
+        val dao = FakeMemoryDao()
+        val repository = repository(dao, FakeMemoryRevisionDao())
+
+        repository.observeMemoryCount("").first()
+
+        assertTrue(dao.lastCountSql.orEmpty().contains("SELECT COUNT(*)"))
+        assertTrue(!dao.lastCountSql.orEmpty().contains("memories_fts MATCH ?"))
+        assertTrue(!dao.lastCountSql.orEmpty().contains("sensitive = 0"))
+        assertEquals(0, dao.lastCountArgCount)
+    }
+
+    @Test
+    fun findMemoriesByIdsSplitsLargeIdSetsIntoSafeSqlBatches() = runBlocking {
+        val dao = FakeMemoryDao()
+        val repository = repository(dao, FakeMemoryRevisionDao())
+
+        repository.findMemoriesByIds((1L..1001L).toList())
+
+        assertEquals(listOf(900, 101), dao.findByIdsBatchSizes)
+    }
+
+    @Test
     fun deleteRemovesTheSelectedMemory() = runBlocking {
         val dao = FakeMemoryDao()
         val repository = repository(dao, FakeMemoryRevisionDao())
@@ -110,6 +169,35 @@ class MemoryRepositoryTest {
         repository.delete(memory)
 
         assertTrue(dao.memories.value.isEmpty())
+    }
+
+    @Test
+    fun sensitiveFlagIsPersistedAndPreservedWhenAnEditOmitsIt() = runBlocking {
+        val dao = FakeMemoryDao()
+        val repository = repository(dao, FakeMemoryRevisionDao())
+        val id = repository.save(null, "Privado", "Contenido", null, sensitive = true)
+        assertTrue(dao.findById(id)?.sensitive == true)
+        repository.save(id, "Privado editado", "Contenido actualizado", null)
+        assertTrue(
+            "An ordinary edit must preserve the existing privacy classification",
+            dao.findById(id)?.sensitive == true
+        )
+    }
+
+    @Test
+    fun saveBatchPersistsSensitiveClassificationForEveryBlock() = runBlocking {
+        val dao = FakeMemoryDao()
+        val repository = repository(dao, FakeMemoryRevisionDao())
+
+        repository.saveBatch(
+            listOf(
+                MemoryDraft("Privado A", "Contenido A", sensitive = true),
+                MemoryDraft("Privado B", "Contenido B", sensitive = true)
+            )
+        )
+
+        assertEquals(2, dao.memories.value.size)
+        assertTrue(dao.memories.value.all { it.sensitive })
     }
 
     @Test
@@ -180,6 +268,15 @@ class MemoryRepositoryTest {
             private set
         var lastObservedArgCount: Int = 0
             private set
+        var lastPagingSql: String? = null
+            private set
+        var lastPagingArgCount: Int = 0
+            private set
+        var lastCountSql: String? = null
+            private set
+        var lastCountArgCount: Int = 0
+            private set
+        val findByIdsBatchSizes = mutableListOf<Int>()
         private var nextId = 1L
 
         override fun observeMemories(query: SupportSQLiteQuery): Flow<List<MemoryEntity>> {
@@ -188,11 +285,32 @@ class MemoryRepositoryTest {
             return memories.asStateFlow()
         }
 
+        override fun pagingMemories(query: SupportSQLiteQuery): androidx.paging.PagingSource<Int, MemoryEntity> {
+            lastPagingSql = query.sql
+            lastPagingArgCount = query.argCount
+            return emptyPagingSource()
+        }
+
+        override fun observeRecentMemories(limit: Int): Flow<List<MemoryEntity>> =
+            memories.asStateFlow()
+
+        override fun observeMemoryCount(query: SupportSQLiteQuery): Flow<Int> {
+            lastCountSql = query.sql
+            lastCountArgCount = query.argCount
+            return memories.map { rows ->
+                rows.count { memory ->
+                    memory.deletedAt == null && (query.argCount == 0 || !memory.sensitive)
+                }
+            }
+        }
+
         override suspend fun findById(id: Long): MemoryEntity? =
             memories.value.firstOrNull { it.id == id }
 
-        override suspend fun findByIds(ids: List<Long>): List<MemoryEntity> =
-            memories.value.filter { it.id in ids }
+        override suspend fun findByIds(ids: List<Long>): List<MemoryEntity> {
+            findByIdsBatchSizes += ids.size
+            return memories.value.filter { it.id in ids }
+        }
 
         override suspend fun countForEmbedding(): Int =
             memories.value.count { it.deletedAt == null && !it.sensitive }
@@ -255,4 +373,13 @@ class MemoryRepositoryTest {
             items.value = items.value + revision
         }
     }
+    private companion object {
+        fun <T : Any> emptyPagingSource(): androidx.paging.PagingSource<Int, T> =
+            object : androidx.paging.PagingSource<Int, T>() {
+                override suspend fun load(params: androidx.paging.PagingSource.LoadParams<Int>) =
+                    androidx.paging.PagingSource.LoadResult.Page<Int, T>(emptyList(), null, null)
+                override fun getRefreshKey(state: androidx.paging.PagingState<Int, T>): Int? = null
+            }
+    }
+
 }

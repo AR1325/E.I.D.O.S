@@ -2,9 +2,9 @@ name: Android CI
 
 on:
   pull_request:
-    branches: [main, feature/android-foundation, feature/eidos-visual-identity, feature/interactive-cognitive-graph, feature/capture-experience-polish, feature/batch-capture-inbox, feature/semantic-embedding-storage]
+    branches: [main, 'feature/**']
   push:
-    branches: [main, feature/eidos-visual-identity, feature/interactive-cognitive-graph, feature/capture-experience-polish, feature/batch-capture-inbox, feature/semantic-embedding-storage, feature/finalized-brand-identity]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -21,23 +21,32 @@ jobs:
     timeout-minutes: 35
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
           distribution: temurin
           java-version: "17"
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@48b5f213c81028ace310571dc5ec0fbbca0b2947
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
         with:
           packages: ''
       - name: Install Android SDK 37.2
         run: |
           sdkmanager "platforms;android-37.2" "build-tools;37.0.0"
       - name: Run unit tests and assemble debug APK
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:detekt :app:assembleDebug
+      - name: Verify exported Room schema
+        run: |
+          schema="app/schemas/com.ar1325.eidos.data.local.EidosDatabase/10.json"
+          if [ ! -s "$schema" ]; then
+            echo "::error::Room schema v10 was not exported to $schema. Check the KSP room.schemaLocation configuration."
+            find app -maxdepth 6 -type f -path '*/schemas/*' -print || true
+            exit 1
+          fi
+          grep -q '"version"[[:space:]]*:[[:space:]]*10' "$schema"
       - name: Enable KVM for the emulator
         run: |
           if [ -e /dev/kvm ]; then
@@ -47,7 +56,7 @@ jobs:
             echo "::warning::KVM device is unavailable; emulator may fall back to software acceleration."
           fi
       - name: Run migration tests and verify APK installation
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 36
           arch: x86_64
@@ -63,17 +72,26 @@ jobs:
             adb shell monkey -p com.ar1325.eidos 1
       - name: Upload Android test diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
         with:
           name: eidos-test-diagnostics
           path: |
+            app/build/reports/detekt/**
             app/build/reports/androidTests/connected/debug/**
             app/build/outputs/androidTest-results/connected/debug/**
             app/build/test-results/testDebugUnitTest/**
           if-no-files-found: warn
           retention-days: 14
+      - name: Upload Room schema
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: eidos-room-schema
+          path: app/schemas/**/*.json
+          if-no-files-found: warn
+          retention-days: 14
       - name: Upload debug APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
         with:
           name: eidos-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk

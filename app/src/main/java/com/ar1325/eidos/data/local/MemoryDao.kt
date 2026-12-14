@@ -15,6 +15,18 @@ interface MemoryDao {
     @RawQuery(observedEntities = [MemoryEntity::class])
     fun observeMemories(query: SupportSQLiteQuery): Flow<List<MemoryEntity>>
 
+    @RawQuery(observedEntities = [MemoryEntity::class])
+    fun pagingMemories(query: SupportSQLiteQuery): androidx.paging.PagingSource<Int, MemoryEntity>
+
+    @RawQuery(observedEntities = [MemoryEntity::class])
+    fun observeMemoryCount(query: SupportSQLiteQuery): Flow<Int>
+
+    @Query(
+        "SELECT * FROM memories WHERE deletedAt IS NULL AND sensitive = 0 " +
+            "ORDER BY updatedAt DESC, id DESC LIMIT :limit"
+    )
+    fun observeRecentMemories(limit: Int): Flow<List<MemoryEntity>>
+
     @Query("SELECT * FROM memories WHERE id = :id AND deletedAt IS NULL LIMIT 1")
     suspend fun findById(id: Long): MemoryEntity?
 
@@ -39,8 +51,14 @@ interface MemoryDao {
 
 @Dao
 interface SourceDao {
-    @Query("SELECT * FROM sources ORDER BY createdAt DESC")
+    @Query("SELECT * FROM sources ORDER BY createdAt DESC, id DESC")
     fun observeSources(): Flow<List<SourceEntity>>
+
+    @Query("SELECT * FROM sources ORDER BY createdAt DESC, id DESC")
+    fun pagingSources(): androidx.paging.PagingSource<Int, SourceEntity>
+
+    @Query("SELECT COUNT(*) FROM sources")
+    fun observeSourceCount(): Flow<Int>
 
     @Query("SELECT * FROM sources WHERE id = :id LIMIT 1")
     suspend fun findById(id: String): SourceEntity?
@@ -50,6 +68,15 @@ interface SourceDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(source: SourceEntity)
+
+    @androidx.room.Update
+    suspend fun update(source: SourceEntity)
+
+    @Query("DELETE FROM sources WHERE id = :sourceId")
+    suspend fun deleteById(sourceId: String): Int
+
+    @Query("SELECT privatePath FROM sources WHERE privatePath IS NOT NULL")
+    suspend fun allPrivatePaths(): List<String>
 }
 
 @Dao
@@ -61,14 +88,20 @@ interface SourceChunkDao {
     suspend fun findByIds(ids: List<String>): List<SourceChunkEntity>
 
     @Query(
+        "SELECT source_chunks.* FROM source_chunks INNER JOIN sources ON sources.id = source_chunks.sourceId " +
+            "WHERE source_chunks.id IN (:ids) AND sources.ingestionStatus = 'ready' AND sources.sensitive = 0"
+    )
+    suspend fun findEligibleByIds(ids: List<String>): List<SourceChunkEntity>
+
+    @Query(
         "SELECT COUNT(*) FROM source_chunks INNER JOIN sources ON sources.id = source_chunks.sourceId " +
-            "WHERE sources.ingestionStatus = 'ready'"
+            "WHERE sources.ingestionStatus = 'ready' AND sources.sensitive = 0"
     )
     suspend fun countReadyForEmbedding(): Int
 
     @Query(
         "SELECT source_chunks.* FROM source_chunks INNER JOIN sources ON sources.id = source_chunks.sourceId " +
-            "WHERE sources.ingestionStatus = 'ready' AND source_chunks.id > :afterId " +
+            "WHERE sources.ingestionStatus = 'ready' AND sources.sensitive = 0 AND source_chunks.id > :afterId " +
             "ORDER BY source_chunks.id LIMIT :limit"
     )
     suspend fun pageReadyForEmbedding(limit: Int, afterId: String): List<SourceChunkEntity>
@@ -76,8 +109,14 @@ interface SourceChunkDao {
     @Query("SELECT * FROM source_chunks WHERE sourceId = :sourceId ORDER BY chunkIndex ASC")
     fun observeChunks(sourceId: String): Flow<List<SourceChunkEntity>>
 
+    @Query("SELECT * FROM source_chunks WHERE sourceId = :sourceId ORDER BY chunkIndex ASC")
+    fun pagingChunks(sourceId: String): androidx.paging.PagingSource<Int, SourceChunkEntity>
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertAll(chunks: List<SourceChunkEntity>)
+
+    @Query("DELETE FROM source_chunks WHERE sourceId = :sourceId")
+    suspend fun deleteForSource(sourceId: String): Int
 
     @Query("DELETE FROM source_chunks WHERE id = :id")
     suspend fun deleteById(id: String): Int
@@ -114,8 +153,39 @@ interface MemoryRelationshipDao {
     )
     fun observeForMemory(memoryId: Long): Flow<List<MemoryRelationshipEntity>>
 
+    @Query(
+        "SELECT * FROM memory_relationships " +
+            "WHERE fromMemoryId = :memoryId OR toMemoryId = :memoryId " +
+            "ORDER BY createdAt DESC, id DESC"
+    )
+    fun pagingForMemory(memoryId: Long): androidx.paging.PagingSource<Int, MemoryRelationshipEntity>
+
+    @Query(
+        "SELECT COUNT(*) FROM memory_relationships " +
+            "WHERE fromMemoryId = :memoryId OR toMemoryId = :memoryId"
+    )
+    fun observeCountForMemory(memoryId: Long): Flow<Int>
+
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM memory_relationships " +
+            "WHERE fromMemoryId = :fromMemoryId AND toMemoryId = :toMemoryId " +
+            "AND relationshipType = :relationshipType)"
+    )
+suspend fun relationshipExists(
+        fromMemoryId: Long,
+        toMemoryId: Long,
+        relationshipType: String
+    ): Boolean
+
     @Query("SELECT * FROM memory_relationships ORDER BY createdAt DESC")
     fun observeAll(): Flow<List<MemoryRelationshipEntity>>
+
+    @Query(
+        "SELECT * FROM memory_relationships " +
+            "WHERE fromMemoryId IN (:memoryIds) AND toMemoryId IN (:memoryIds) " +
+            "ORDER BY createdAt DESC"
+    )
+    fun observeForMemories(memoryIds: List<Long>): Flow<List<MemoryRelationshipEntity>>
 
     @Query("SELECT * FROM memory_relationships WHERE id = :relationshipId LIMIT 1")
     suspend fun findById(relationshipId: String): MemoryRelationshipEntity?
@@ -134,6 +204,9 @@ interface MemoryEvidenceDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(evidence: MemoryEvidenceEntity)
+
+    @Query("DELETE FROM memory_evidence WHERE sourceId = :sourceId")
+    suspend fun deleteForSource(sourceId: String): Int
 }
 
 @Dao

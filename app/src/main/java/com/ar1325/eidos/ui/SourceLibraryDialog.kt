@@ -17,8 +17,11 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.paging.LoadState
+import androidx.paging.compose.LazyPagingItems
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ar1325.eidos.data.local.SourceEntity
@@ -27,8 +30,10 @@ import java.util.Date
 
 @Composable
 fun SourceLibraryDialog(
-    sources: List<SourceEntity>,
+    sources: LazyPagingItems<SourceEntity>,
     importing: Boolean,
+    importSensitive: Boolean,
+    onImportSensitiveChange: (Boolean) -> Unit,
     statusMessage: String?,
     errorMessage: String?,
     onImport: () -> Unit,
@@ -46,6 +51,13 @@ fun SourceLibraryDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Importar como sensible", style = MaterialTheme.typography.bodySmall)
+                        Text("Excluye el documento de búsqueda e indexación.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = importSensitive, onCheckedChange = onImportSensitiveChange)
+                }
                 TextButton(onClick = onImport, enabled = !importing) {
                     Text(if (importing) "Importando…" else "Importar documento")
                 }
@@ -57,7 +69,11 @@ fun SourceLibraryDialog(
                         color = MaterialTheme.colorScheme.error
                     )
                 }
-                if (sources.isEmpty()) {
+                if (sources.itemCount == 0 && sources.loadState.refresh is LoadState.Loading) {
+                    Text("Cargando fuentes…", style = MaterialTheme.typography.bodyMedium)
+                } else if (sources.itemCount == 0 && sources.loadState.refresh is LoadState.Error) {
+                    TextButton(onClick = { sources.retry() }) { Text("No se pudieron cargar las fuentes · Reintentar") }
+                } else if (sources.itemCount == 0) {
                     Text(
                         "Todavía no hay documentos importados.",
                         style = MaterialTheme.typography.bodyMedium,
@@ -68,7 +84,8 @@ fun SourceLibraryDialog(
                         modifier = Modifier.heightIn(max = 330.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(sources, key = { it.id }) { source ->
+                        items(sources.itemCount) { index ->
+                            val source = sources[index] ?: return@items
                             Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -83,6 +100,9 @@ fun SourceLibraryDialog(
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(source.displayName, style = MaterialTheme.typography.titleSmall)
+                                    if (source.sensitive) {
+                                        Text("SENSIBLE · EXCLUIDA DE BÚSQUEDA", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+                                    }
                                     Text(
                                         listOfNotNull(
                                             source.mimeType,
@@ -108,6 +128,11 @@ fun SourceLibraryDialog(
                             }
                         }
                     }
+                }
+                when (sources.loadState.append) {
+                    is LoadState.Loading -> Text("Cargando más fuentes…", style = MaterialTheme.typography.labelSmall)
+                    is LoadState.Error -> TextButton(onClick = { sources.retry() }) { Text("Reintentar carga de fuentes") }
+                    else -> Unit
                 }
                 Spacer(Modifier.size(2.dp))
             }

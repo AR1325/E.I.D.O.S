@@ -28,8 +28,11 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.paging.LoadState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -54,6 +57,8 @@ import com.ar1325.eidos.data.local.SourceEntity
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+
+internal const val MAX_GRAPH_CANVAS_NODES = 80
 
 internal enum class EidosDestination(val label: String, val marker: String) {
     HOME("Inicio", "⌂"),
@@ -84,21 +89,28 @@ internal fun EidosBottomNavigation(
 internal fun EidosGraphScreen(
     memories: List<MemoryEntity>,
     relationships: List<MemoryRelationshipEntity>,
+    hasMoreMemories: Boolean,
     onOpenMemory: (MemoryEntity) -> Unit,
     onManageConnections: (MemoryEntity) -> Unit
 ) {
-    val memoryById = memories.associateBy { it.id }
-    val edges = relationships.filter {
+    val graphMemories = remember(memories) { memories.filterNot { it.sensitive } }
+    val visibleMemories = remember(graphMemories) { graphMemories.take(MAX_GRAPH_CANVAS_NODES) }
+    val memoryById = graphMemories.associateBy { it.id }
+    val visibleMemoryIds = remember(visibleMemories) { visibleMemories.map { it.id }.toSet() }
+    val allEdges = relationships.filter {
         it.status != RelationshipStatuses.REJECTED &&
             memoryById.containsKey(it.fromMemoryId) &&
             memoryById.containsKey(it.toMemoryId)
+    }
+    val edges = remember(allEdges, visibleMemoryIds) {
+        allEdges.filter { it.fromMemoryId in visibleMemoryIds && it.toMemoryId in visibleMemoryIds }
     }
     val confirmedColor = MaterialTheme.colorScheme.primary
     val proposedColor = MaterialTheme.colorScheme.tertiary
     var selectedMemoryId by remember(memories) { mutableStateOf<Long?>(null) }
     var zoom by remember(memories) { mutableFloatStateOf(1f) }
     var panOffset by remember(memories) { mutableStateOf(Offset.Zero) }
-    val selectedMemory = memories.firstOrNull { it.id == selectedMemoryId }
+    val selectedMemory = graphMemories.firstOrNull { it.id == selectedMemoryId }
 
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -110,11 +122,11 @@ internal fun EidosGraphScreen(
             style = MaterialTheme.typography.titleMedium
         )
         Text(
-            memories.size.toString() + " nodos · " + edges.size + " conexiones",
+            graphMemories.size.toString() + " nodos · " + allEdges.size + " conexiones",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.secondary
         )
-        if (memories.isEmpty()) {
+        if (graphMemories.isEmpty()) {
             Text("Todavía no hay recuerdos para representar.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             Surface(
@@ -125,21 +137,21 @@ internal fun EidosGraphScreen(
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
-                        .pointerInput(memories) {
+                        .pointerInput(visibleMemories) {
                             detectTapGestures { tap ->
                                 val center = Offset(size.width / 2f, size.height / 2f)
                                 val radius = minOf(size.width, size.height) * 0.34f
-                                val positions = memories.mapIndexed { index, _ ->
-                                    if (memories.size == 1) center
+                                val positions = visibleMemories.mapIndexed { index, _ ->
+                                    if (visibleMemories.size == 1) center
                                     else {
-                                        val angle = -PI / 2.0 + (2.0 * PI * index / memories.size)
+                                        val angle = -PI / 2.0 + (2.0 * PI * index / visibleMemories.size)
                                         Offset(
                                             center.x + cos(angle).toFloat() * radius,
                                             center.y + sin(angle).toFloat() * radius
                                         )
                                     }
                                 }
-                                val nearest = memories.indices.minByOrNull { index ->
+                                val nearest = visibleMemories.indices.minByOrNull { index ->
                                     val point = positions[index]
                                     val transformed = Offset(
                                         center.x + (point.x - center.x) * zoom + panOffset.x,
@@ -154,12 +166,12 @@ internal fun EidosGraphScreen(
                                         center.y + (point.y - center.y) * zoom + panOffset.y
                                     )
                                     if ((transformed - tap).getDistance() <= 30.dp.toPx()) {
-                                        selectedMemoryId = memories[nearest].id
+                                        selectedMemoryId = visibleMemories[nearest].id
                                     }
                                 }
                             }
                         }
-                        .pointerInput(memories) {
+                        .pointerInput(visibleMemories) {
                             detectTransformGestures { _, panChange, zoomChange, _ ->
                                 zoom = (zoom * zoomChange).coerceIn(0.7f, 3f)
                                 panOffset += panChange
@@ -168,10 +180,10 @@ internal fun EidosGraphScreen(
                 ) {
                     val center = Offset(size.width / 2f, size.height / 2f)
                     val radius = minOf(size.width, size.height) * 0.34f
-                    val positions = memories.mapIndexed { index, _ ->
-                        if (memories.size == 1) center
+                    val positions = visibleMemories.mapIndexed { index, _ ->
+                        if (visibleMemories.size == 1) center
                         else {
-                            val angle = -PI / 2.0 + (2.0 * PI * index / memories.size)
+                            val angle = -PI / 2.0 + (2.0 * PI * index / visibleMemories.size)
                             Offset(
                                 center.x + cos(angle).toFloat() * radius,
                                 center.y + sin(angle).toFloat() * radius
@@ -182,7 +194,7 @@ internal fun EidosGraphScreen(
                         center.x + (point.x - center.x) * zoom + panOffset.x,
                         center.y + (point.y - center.y) * zoom + panOffset.y
                     )
-                    val indexById = memories.mapIndexed { index, memory -> memory.id to index }.toMap()
+                    val indexById = visibleMemories.mapIndexed { index, memory -> memory.id to index }.toMap()
                     edges.forEach { edge ->
                         val from = positions[indexById[edge.fromMemoryId] ?: return@forEach]
                         val to = positions[indexById[edge.toMemoryId] ?: return@forEach]
@@ -200,7 +212,7 @@ internal fun EidosGraphScreen(
                         )
                     }
                     positions.forEachIndexed { index, point ->
-                        val selected = memories[index].id == selectedMemoryId
+                        val selected = visibleMemories[index].id == selectedMemoryId
                         val location = transformed(point)
                         if (selected) {
                             drawCircle(
@@ -228,6 +240,14 @@ internal fun EidosGraphScreen(
                         )
                     }
                 }
+            }
+            if (hasMoreMemories) {
+                Text(
+                    "El mapa muestra los ${MAX_GRAPH_CANVAS_NODES} recuerdos no sensibles más recientes. " +
+                        "Los demás siguen disponibles en Inicio.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -282,7 +302,7 @@ internal fun EidosGraphScreen(
                             )
                         }
                         Text(
-                            edges.count { it.fromMemoryId == selectedMemory.id || it.toMemoryId == selectedMemory.id }.toString() + " conexiones",
+                            allEdges.count { it.fromMemoryId == selectedMemory.id || it.toMemoryId == selectedMemory.id }.toString() + " conexiones",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.secondary
                         )
@@ -310,8 +330,8 @@ internal fun EidosGraphScreen(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(memories, key = { it.id }) { memory ->
-                    val count = edges.count { it.fromMemoryId == memory.id || it.toMemoryId == memory.id }
+                items(graphMemories, key = { it.id }) { memory ->
+                    val count = allEdges.count { it.fromMemoryId == memory.id || it.toMemoryId == memory.id }
                     Card(
                         modifier = Modifier.fillMaxWidth().clickable {
                             selectedMemoryId = memory.id
@@ -334,7 +354,7 @@ internal fun EidosGraphScreen(
                         }
                     }
                 }
-                if (edges.isNotEmpty()) {
+                if (allEdges.isNotEmpty()) {
                     item {
                         Text(
                             "RELACIONES REGISTRADAS",
@@ -342,7 +362,7 @@ internal fun EidosGraphScreen(
                             color = MaterialTheme.colorScheme.secondary
                         )
                     }
-                    items(edges, key = { "edge-" + it.id }) { edge ->
+                    items(allEdges, key = { "edge-" + it.id }) { edge ->
                         val from = memoryById[edge.fromMemoryId]
                         val to = memoryById[edge.toMemoryId]
                         Card(
@@ -373,8 +393,10 @@ internal fun EidosGraphScreen(
 
 @Composable
 internal fun EidosSourcesScreen(
-    sources: List<SourceEntity>,
+    sources: androidx.paging.compose.LazyPagingItems<SourceEntity>,
     importing: Boolean,
+    importSensitive: Boolean,
+    onImportSensitiveChange: (Boolean) -> Unit,
     onImport: () -> Unit,
     onOpenSource: (SourceEntity) -> Unit,
     modelVerification: LocalModelAssetVerification?,
@@ -397,6 +419,13 @@ internal fun EidosSourcesScreen(
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("BIBLIOTECA DE FUENTES", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
         Text("Documentos que alimentan tu memoria.", style = MaterialTheme.typography.titleMedium)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Importar como sensible", style = MaterialTheme.typography.bodyMedium)
+                Text("No aparecerá en búsqueda ni en embeddings.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(checked = importSensitive, onCheckedChange = onImportSensitiveChange)
+        }
         Button(onClick = onImport, enabled = !importing) {
             Text(if (importing) "Importando…" else "Importar documento")
         }
@@ -495,27 +524,40 @@ internal fun EidosSourcesScreen(
                 )
             }
         }
-        if (sources.isEmpty()) {
+        if (sources.itemCount == 0 && sources.loadState.refresh is LoadState.Loading) {
+            Text("Cargando fuentes…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else if (sources.itemCount == 0 && sources.loadState.refresh is LoadState.Error) {
+            TextButton(onClick = { sources.retry() }) { Text("No se pudieron cargar las fuentes · Reintentar") }
+        } else if (sources.itemCount == 0) {
             Text("Todavía no has importado fuentes.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(sources, key = { it.id }) { source ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth().clickable { onOpenSource(source) },
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                    ) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(source.displayName, style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                source.ingestionStatus.uppercase() + " · " + (source.mimeType ?: source.sourceType),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.secondary
-                            )
+                items(sources.itemCount) { index ->
+                    sources[index]?.let { source ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth().clickable { onOpenSource(source) },
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        ) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(source.displayName, style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    source.ingestionStatus.uppercase() + " · " + (source.mimeType ?: source.sourceType),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                            }
                         }
                     }
+                }
+                when (sources.loadState.append) {
+                    is LoadState.Loading -> item { Text("Cargando más fuentes…", modifier = Modifier.padding(12.dp)) }
+                    is LoadState.Error -> item {
+                        TextButton(onClick = { sources.retry() }) { Text("Reintentar carga de fuentes") }
+                    }
+                    else -> Unit
                 }
             }
         }
@@ -532,6 +574,11 @@ internal fun EidosLearningScreen(
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("APRENDIZAJE ASISTIDO", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
         Text("EIDOS propone. Tú decides.", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Aprobar o rechazar registra tu revisión; todavía no modifica automáticamente los recuerdos. La aplicación versionada de propuestas llegará en una fase posterior.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         if (proposals.isEmpty()) {
             Text("No hay propuestas pendientes.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
@@ -547,7 +594,7 @@ internal fun EidosLearningScreen(
                             Text(proposal.rationale, style = MaterialTheme.typography.bodySmall)
                             Text("Evidencia: " + proposal.evidenceSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = { onAccept(proposal) }) { Text("Aceptar") }
+                                Button(onClick = { onAccept(proposal) }) { Text("Registrar aprobación") }
                                 OutlinedButton(onClick = { onReject(proposal) }) { Text("Rechazar") }
                             }
                         }

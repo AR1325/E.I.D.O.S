@@ -14,9 +14,11 @@ import androidx.sqlite.db.SupportSQLiteQuery
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -80,6 +82,57 @@ class MemoryKnowledgeRepositoryTest {
     }
 
     @Test
+    fun graphRelationshipsAreRestrictedToTheRequestedVisibleMemories() = runBlocking {
+        val fixture = Fixture()
+        val first = fixture.addMemory("Primero")
+        val second = fixture.addMemory("Segundo")
+        val third = fixture.addMemory("Tercero")
+        fixture.repository.createRelationship(first, second, RelationshipTypes.RELATED_TO)
+        fixture.repository.createRelationship(first, third, RelationshipTypes.RELATED_TO)
+
+        val visible = fixture.repository.observeRelationshipsForMemories(listOf(first, second)).first()
+
+        assertEquals(1, visible.size)
+        assertEquals(setOf(first, second), setOf(visible.single().fromMemoryId, visible.single().toMemoryId))
+    }
+
+    @Test
+    fun pagedRelationshipsUsesTheRequestedMemoryId() = runBlocking {
+        val fixture = Fixture()
+        val memoryId = fixture.addMemory("Relaciones paginadas")
+
+        fixture.repository.pagedRelationships(memoryId).first()
+
+        assertTrue(fixture.relationships.pagingSourceRequested)
+        assertEquals(memoryId, fixture.relationships.requestedMemoryId)
+    }
+
+    @Test
+    fun relationshipCountIncludesIncomingAndOutgoingEdges() = runBlocking {
+        val fixture = Fixture()
+        val first = fixture.addMemory("Primero")
+        val second = fixture.addMemory("Segundo")
+        val third = fixture.addMemory("Tercero")
+        fixture.repository.createRelationship(first, second, RelationshipTypes.RELATED_TO)
+        fixture.repository.createRelationship(third, first, RelationshipTypes.SUPPORTS)
+
+        assertEquals(2, fixture.repository.observeRelationshipCount(first).first())
+        assertEquals(1, fixture.repository.observeRelationshipCount(second).first())
+    }
+
+    @Test
+    fun relationshipExistenceChecksTheExactDirectedTuple() = runBlocking {
+        val fixture = Fixture()
+        val first = fixture.addMemory("Origen")
+        val second = fixture.addMemory("Destino")
+        fixture.repository.createRelationship(first, second, RelationshipTypes.RELATED_TO)
+
+        assertTrue(fixture.repository.relationshipExists(first, second, RelationshipTypes.RELATED_TO))
+        assertFalse(fixture.repository.relationshipExists(second, first, RelationshipTypes.RELATED_TO))
+        assertFalse(fixture.repository.relationshipExists(first, second, RelationshipTypes.SUPPORTS))
+    }
+
+    @Test
     fun evidenceRequiresExistingMemoryAndSource() = runBlocking {
         val fixture = Fixture()
         val memoryId = fixture.addMemory("Una afirmación")
@@ -112,6 +165,37 @@ class MemoryKnowledgeRepositoryTest {
                     memoryId,
                     sourceId = "missing",
                     evidenceType = "excerpt"
+                )
+            }
+        }
+        Unit
+    }
+
+    @Test
+    fun evidenceCannotCopyExcerptFromSensitiveSource() = runBlocking {
+        val fixture = Fixture()
+        val memoryId = fixture.addMemory("Una afirmación")
+        val source = SourceEntity(
+            id = "private-source",
+            sourceType = "document",
+            displayName = "Privado",
+            originalUri = null,
+            mimeType = "text/plain",
+            sizeBytes = null,
+            sha256 = null,
+            capturedAt = null,
+            createdAt = 10L,
+            sensitive = true
+        )
+        fixture.sources.insert(source)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking {
+                fixture.repository.addEvidence(
+                    memoryId = memoryId,
+                    sourceId = source.id,
+                    evidenceType = "excerpt",
+                    excerpt = "Información sensible"
                 )
             }
         }
@@ -164,10 +248,21 @@ class MemoryKnowledgeRepositoryTest {
         private var nextId = 1L
 
         override fun observeMemories(query: SupportSQLiteQuery): Flow<List<MemoryEntity>> = items.asStateFlow()
+        override fun pagingMemories(
+            query: SupportSQLiteQuery
+        ): androidx.paging.PagingSource<Int, MemoryEntity> = emptyPagingSource()
+        override fun observeMemoryCount(query: SupportSQLiteQuery): Flow<Int> = MutableStateFlow(0)
+        override fun observeRecentMemories(limit: Int): Flow<List<MemoryEntity>> = items.asStateFlow()
         override suspend fun findById(id: Long): MemoryEntity? = items.value.firstOrNull { it.id == id }
         override suspend fun findByIds(ids: List<Long>): List<MemoryEntity> = items.value.filter { it.id in ids }
         override suspend fun countForEmbedding(): Int = items.value.count { it.deletedAt == null && !it.sensitive }
-        override suspend fun pageForEmbedding(limit: Int, afterId: Long): List<MemoryEntity> = items.value.filter { it.deletedAt == null && !it.sensitive && it.id > afterId }.sortedBy { it.id }.take(limit)
+        override suspend fun pageForEmbedding(
+            limit: Int,
+            afterId: Long
+        ): List<MemoryEntity> = items.value
+            .filter { it.deletedAt == null && !it.sensitive && it.id > afterId }
+            .sortedBy { it.id }
+            .take(limit)
         override suspend fun insert(memory: MemoryEntity): Long {
             val id = nextId++
             items.value = items.value + memory.copy(id = id)
@@ -184,17 +279,57 @@ class MemoryKnowledgeRepositoryTest {
     private class FakeSourceDao : SourceDao {
         private val items = MutableStateFlow<List<SourceEntity>>(emptyList())
         override fun observeSources(): Flow<List<SourceEntity>> = items.asStateFlow()
+        override fun observeSourceCount(): Flow<Int> = items.map { it.size }
+        override fun pagingSources(): androidx.paging.PagingSource<Int, SourceEntity> = emptyPagingSource()
         override suspend fun findById(id: String): SourceEntity? = items.value.firstOrNull { it.id == id }
         override suspend fun findBySha256(sha256: String): SourceEntity? =
             items.value.firstOrNull { it.sha256 == sha256 }
         override suspend fun insert(source: SourceEntity) {
             items.value = items.value + source
         }
+        override suspend fun update(source: SourceEntity) {
+            items.value = items.value.map { if (it.id == source.id) source else it }
+        }
+        override suspend fun deleteById(sourceId: String): Int {
+            val before = items.value.size
+            items.value = items.value.filterNot { it.id == sourceId }
+            return before - items.value.size
+        }
+        override suspend fun allPrivatePaths(): List<String> = items.value.mapNotNull { it.privatePath }
     }
 
     private class FakeRelationshipDao : MemoryRelationshipDao {
         val items = MutableStateFlow<List<MemoryRelationshipEntity>>(emptyList())
+        var pagingSourceRequested = false
+        var requestedMemoryId: Long? = null
+
+        override fun pagingForMemory(memoryId: Long): androidx.paging.PagingSource<Int, MemoryRelationshipEntity> {
+            pagingSourceRequested = true
+            requestedMemoryId = memoryId
+            return emptyPagingSource()
+        }
+
+        override fun observeCountForMemory(memoryId: Long): Flow<Int> =
+            items.asStateFlow().map { values ->
+                values.count { it.fromMemoryId == memoryId || it.toMemoryId == memoryId }
+            }
+
+        override suspend fun relationshipExists(
+            fromMemoryId: Long,
+            toMemoryId: Long,
+            relationshipType: String
+        ): Boolean = items.value.any {
+            it.fromMemoryId == fromMemoryId &&
+                it.toMemoryId == toMemoryId &&
+                it.relationshipType == relationshipType
+        }
+
         override fun observeAll(): Flow<List<MemoryRelationshipEntity>> = items.asStateFlow()
+
+        override fun observeForMemories(memoryIds: List<Long>): Flow<List<MemoryRelationshipEntity>> =
+            items.asStateFlow().map { values ->
+                values.filter { it.fromMemoryId in memoryIds && it.toMemoryId in memoryIds }
+            }
 
         override fun observeForMemory(memoryId: Long): Flow<List<MemoryRelationshipEntity>> =
             items.asStateFlow().map { values ->
@@ -224,5 +359,19 @@ class MemoryKnowledgeRepositoryTest {
         override suspend fun insert(evidence: MemoryEvidenceEntity) {
             items.value = items.value + evidence
         }
+        override suspend fun deleteForSource(sourceId: String): Int {
+            val before = items.value.size
+            items.value = items.value.filterNot { it.sourceId == sourceId }
+            return before - items.value.size
+        }
     }
+    private companion object {
+        fun <T : Any> emptyPagingSource(): androidx.paging.PagingSource<Int, T> =
+            object : androidx.paging.PagingSource<Int, T>() {
+                override suspend fun load(params: androidx.paging.PagingSource.LoadParams<Int>) =
+                    androidx.paging.PagingSource.LoadResult.Page<Int, T>(emptyList(), null, null)
+                override fun getRefreshKey(state: androidx.paging.PagingState<Int, T>): Int? = null
+            }
+    }
+
 }

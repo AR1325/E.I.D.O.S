@@ -20,7 +20,7 @@ Las propuestas de perfil, relaciones y patrones incluyen ejemplos, fuentes y mot
 Mantener revisiones trazables, identificar autor, explicar cambios y permitir restauración mediante una nueva revisión. No ocultar contradicciones.
 
 ## Eliminación
-Una solicitud debe localizar y purgar memoria, revisiones, fragmentos, embeddings, cachés, miniaturas y archivos relacionados. Evitar que el contenido se regenere desde una fuente también eliminada. La auditoría conserva solo metadatos mínimos, nunca el contenido eliminado.
+Una solicitud debe localizar y purgar memoria, revisiones, fragmentos, embeddings, excerpts/notas de evidencia, cachés, miniaturas y archivos relacionados. No debe ser posible volver a copiar automáticamente contenido de una fuente sensible a una evidencia derivada. Evitar que el contenido se regenere desde una fuente también eliminada. La auditoría conserva solo metadatos mínimos, nunca el contenido eliminado.
 
 ## Retención
 No conservar indefinidamente datos temporales por el simple hecho de haber sido capturados. Permitir caducidad, revisión y borrado manual.

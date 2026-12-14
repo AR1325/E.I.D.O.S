@@ -47,8 +47,8 @@ class EmbeddingIndexingService(
     }
 
     suspend fun indexSourceChunk(chunkId: String): Boolean {
-        val chunk = sourceChunkDao.findById(chunkId)
-            ?: throw IllegalArgumentException("El fragmento de origen ya no existe.")
+        val chunk = sourceChunkDao.findEligibleByIds(listOf(chunkId)).singleOrNull()
+            ?: throw IllegalArgumentException("El fragmento no existe, su fuente no está lista o está clasificada como sensible.")
 
         val sourceSnapshot = EmbeddingText.sourceChunk(chunk)
         val vector = embedSingle(model.passagePrefix + sourceSnapshot)
@@ -97,14 +97,18 @@ class EmbeddingIndexingService(
             currentCoroutineContext().ensureActive()
             val batch = memoryDao.pageForEmbedding(batchSize, afterMemoryId)
             if (batch.isEmpty()) break
-            val snapshots = batch.map { memory -> memory to EmbeddingText.memory(memory) }
-            val vectors = provider.embed(snapshots.map { (memory, text) -> model.passagePrefix + text })
-            currentCoroutineContext().ensureActive()
-            validateBatch(vectors, snapshots.size)
-            val drafts = snapshots.mapIndexed { index, (memory, text) ->
-                MemoryEmbeddingDraft(memory.id, text, vectors[index])
+            val pending = store.memoriesNeedingEmbedding(batch, model.modelId, model.modelRevision, model.dimension)
+            if (pending.isNotEmpty()) {
+                val snapshots = pending.map { memory -> memory to EmbeddingText.memory(memory) }
+                val vectors = provider.embed(snapshots.map { (_, text) -> model.passagePrefix + text })
+                currentCoroutineContext().ensureActive()
+                validateBatch(vectors, snapshots.size)
+                val drafts = snapshots.mapIndexed { index, (memory, text) ->
+                    MemoryEmbeddingDraft(memory.id, text, vectors[index])
+                }
+                memoriesIndexed += store.indexMemoryBatch(model.modelId, model.modelRevision, drafts)
             }
-            memoriesIndexed += store.indexMemoryBatch(model.modelId, model.modelRevision, drafts)
+            memoriesIndexed += batch.size - pending.size
             memoriesProcessed += batch.size
             afterMemoryId = batch.last().id
             publishProgress()
@@ -115,14 +119,18 @@ class EmbeddingIndexingService(
             currentCoroutineContext().ensureActive()
             val batch = sourceChunkDao.pageReadyForEmbedding(batchSize, afterChunkId)
             if (batch.isEmpty()) break
-            val snapshots = batch.map { chunk -> chunk to EmbeddingText.sourceChunk(chunk) }
-            val vectors = provider.embed(snapshots.map { (_, text) -> model.passagePrefix + text })
-            currentCoroutineContext().ensureActive()
-            validateBatch(vectors, snapshots.size)
-            val drafts = snapshots.mapIndexed { index, (chunk, text) ->
-                SourceChunkEmbeddingDraft(chunk.id, text, vectors[index])
+            val pending = store.sourceChunksNeedingEmbedding(batch, model.modelId, model.modelRevision, model.dimension)
+            if (pending.isNotEmpty()) {
+                val snapshots = pending.map { chunk -> chunk to EmbeddingText.sourceChunk(chunk) }
+                val vectors = provider.embed(snapshots.map { (_, text) -> model.passagePrefix + text })
+                currentCoroutineContext().ensureActive()
+                validateBatch(vectors, snapshots.size)
+                val drafts = snapshots.mapIndexed { index, (chunk, text) ->
+                    SourceChunkEmbeddingDraft(chunk.id, text, vectors[index])
+                }
+                chunksIndexed += store.indexSourceChunkBatch(model.modelId, model.modelRevision, drafts)
             }
-            chunksIndexed += store.indexSourceChunkBatch(model.modelId, model.modelRevision, drafts)
+            chunksIndexed += batch.size - pending.size
             chunksProcessed += batch.size
             afterChunkId = batch.last().id
             publishProgress()

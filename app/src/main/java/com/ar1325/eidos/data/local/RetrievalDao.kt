@@ -23,25 +23,30 @@ interface RetrievalDao {
     @Query(
         "SELECT source_chunks.*, sources.displayName AS sourceName, sources.mimeType AS sourceMimeType " +
             "FROM source_chunks INNER JOIN sources ON sources.id = source_chunks.sourceId " +
-            "WHERE sources.ingestionStatus = 'ready' AND source_chunks.id IN (:chunkIds)"
+            "WHERE sources.ingestionStatus = 'ready' AND sources.sensitive = 0 AND source_chunks.id IN (:chunkIds)"
     )
     suspend fun findSourceChunks(chunkIds: List<String>): List<SourceChunkSearchRow>
 
     @Query(
-        "SELECT * FROM memory_relationships " +
-            "WHERE status != 'rejected' AND " +
-            "(fromMemoryId IN (:memoryIds) OR toMemoryId IN (:memoryIds)) " +
-            "ORDER BY createdAt DESC"
+        "SELECT relationships.* FROM memory_relationships AS relationships " +
+            "INNER JOIN memories AS source_memory ON source_memory.id = relationships.fromMemoryId " +
+            "INNER JOIN memories AS target_memory ON target_memory.id = relationships.toMemoryId " +
+            "WHERE relationships.status != 'rejected' AND source_memory.sensitive = 0 " +
+            "AND target_memory.sensitive = 0 AND " +
+            "(relationships.fromMemoryId IN (:memoryIds) OR relationships.toMemoryId IN (:memoryIds)) " +
+            "ORDER BY relationships.createdAt DESC"
     )
     suspend fun findRelationships(memoryIds: List<Long>): List<MemoryRelationshipEntity>
 
-    @Query("SELECT * FROM memories WHERE id IN (:memoryIds) AND deletedAt IS NULL")
+    @Query("SELECT * FROM memories WHERE id IN (:memoryIds) AND deletedAt IS NULL AND sensitive = 0")
     suspend fun findMemories(memoryIds: List<Long>): List<MemoryEntity>
 
     @Query(
         "SELECT DISTINCT memories.* FROM memories " +
             "INNER JOIN memory_evidence ON memory_evidence.memoryId = memories.id " +
-            "WHERE memory_evidence.sourceId IN (:sourceIds) AND memories.deletedAt IS NULL"
+            "INNER JOIN sources ON sources.id = memory_evidence.sourceId " +
+            "WHERE memory_evidence.sourceId IN (:sourceIds) AND sources.sensitive = 0 " +
+            "AND memories.deletedAt IS NULL AND memories.sensitive = 0"
     )
     suspend fun findMemoriesForSources(sourceIds: List<String>): List<MemoryEntity>
 }

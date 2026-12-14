@@ -3,7 +3,9 @@ package com.ar1325.eidos.data.local
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import androidx.paging.PagingSource
 import androidx.room.Room
+import androidx.sqlite.db.SimpleSQLiteQuery
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ar1325.eidos.data.LearningProposalRepository
@@ -11,6 +13,7 @@ import com.ar1325.eidos.data.RetrievalRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,17 +41,98 @@ class MemoryMigrationTest {
                 EidosDatabase.MIGRATION_4_5,
                 EidosDatabase.MIGRATION_5_6,
                 EidosDatabase.MIGRATION_6_7,
-                EidosDatabase.MIGRATION_7_8
+                EidosDatabase.MIGRATION_7_8,
+                EidosDatabase.MIGRATION_8_9,
+                EidosDatabase.MIGRATION_9_10
             )
             .allowMainThreadQueries()
             .build()
 
         try {
+            database.query(
+                "SELECT name FROM sqlite_master WHERE type = 'index' AND name IN (?, ?)",
+                arrayOf(
+                    "index_memory_embeddings_modelId_modelRevision_memoryId",
+                    "index_source_chunk_embeddings_modelId_modelRevision_chunkId"
+                )
+            ).use { cursor ->
+                assertEquals("Las consultas paginadas deben tener índices compuestos", 2, cursor.count)
+            }
+
+            val initialMemoryCount = database.memoryDao().observeMemoryCount(
+                SimpleSQLiteQuery(
+                    "SELECT COUNT(*) FROM memories WHERE deletedAt IS NULL",
+                    emptyArray()
+                )
+            ).first()
+            assertEquals("El conteo Room incluye todos los recuerdos activos", 2, initialMemoryCount)
+            val matchingMemoryCount = database.memoryDao().observeMemoryCount(
+                SimpleSQLiteQuery(
+                    "SELECT COUNT(*) FROM memories WHERE deletedAt IS NULL AND sensitive = 0 " +
+                        "AND id IN (SELECT rowid FROM memories_fts WHERE memories_fts MATCH ?)",
+                    arrayOf("\"contenido\"*")
+                )
+            ).first()
+            assertEquals("El conteo FTS debe coincidir con los resultados buscables", 1, matchingMemoryCount)
+            assertEquals(0, database.sourceDao().observeSourceCount().first())
+
             val first = database.memoryDao().findById(7L)
             val second = database.memoryDao().findById(8L)
 
             assertNotNull(first)
             assertNotNull(second)
+
+            val relationshipDao = database.memoryRelationshipDao()
+            relationshipDao.insert(
+                MemoryRelationshipEntity(
+                    id = "relationship-forward",
+                    fromMemoryId = 7L,
+                    toMemoryId = 8L,
+                    relationshipType = RelationshipTypes.RELATED_TO,
+                    status = RelationshipStatuses.CONFIRMED,
+                    createdBy = "user",
+                    createdAt = 1_000L,
+                    note = null
+                )
+            )
+            relationshipDao.insert(
+                MemoryRelationshipEntity(
+                    id = "relationship-reverse",
+                    fromMemoryId = 8L,
+                    toMemoryId = 7L,
+                    relationshipType = RelationshipTypes.SUPPORTS,
+                    status = RelationshipStatuses.CONFIRMED,
+                    createdBy = "user",
+                    createdAt = 1_001L,
+                    note = null
+                )
+            )
+            assertEquals(2, relationshipDao.observeCountForMemory(7L).first())
+            assertEquals(2, relationshipDao.observeCountForMemory(8L).first())
+            assertTrue(
+                relationshipDao.relationshipExists(7L, 8L, RelationshipTypes.RELATED_TO)
+            )
+            assertFalse(
+                relationshipDao.relationshipExists(8L, 7L, RelationshipTypes.RELATED_TO)
+            )
+            assertFalse(
+                relationshipDao.relationshipExists(7L, 8L, RelationshipTypes.SUPPORTS)
+            )
+            val relationshipPage = relationshipDao.pagingForMemory(7L).load(
+                PagingSource.LoadParams.Refresh(
+                    key = null,
+                    loadSize = 1,
+                    placeholdersEnabled = false
+                )
+            )
+            assertTrue(relationshipPage is PagingSource.LoadResult.Page<*, *>)
+            if (relationshipPage is PagingSource.LoadResult.Page<*, *>) {
+                assertEquals(
+                    listOf("relationship-reverse"),
+                    relationshipPage.data.map { (it as MemoryRelationshipEntity).id }
+                )
+            }
+
             assertEquals("Migración", first?.title)
             assertEquals("Contenido que debe conservarse", first?.content)
 
@@ -116,6 +200,7 @@ class MemoryMigrationTest {
                 ingestionStatus = "ready"
             )
             database.sourceDao().insert(source)
+            assertEquals(1, database.sourceDao().observeSourceCount().first())
             assertEquals(
                 source.privatePath,
                 database.sourceDao().findBySha256("migration-hash")?.privatePath
@@ -170,6 +255,177 @@ class MemoryMigrationTest {
                     modelRevision = "test-revision"
                 )
             )
+
+            val pendingSource = source.copy(
+                id = "pending-source",
+                displayName = "pending.txt",
+                sha256 = "pending-source-hash",
+                privatePath = "sources/pending-source.txt",
+                ingestionStatus = "pending"
+            )
+            database.sourceDao().insert(pendingSource)
+            assertEquals(2, database.sourceDao().observeSourceCount().first())
+            database.sourceChunkDao().insertAll(
+                listOf(
+                    SourceChunkEntity(
+                        id = "pending-chunk",
+                        sourceId = pendingSource.id,
+                        chunkIndex = 0,
+                        content = "Fragmento todavía pendiente",
+                        charStart = 0,
+                        charEnd = 28,
+                        createdAt = 320L
+                    )
+                )
+            )
+            database.sourceChunkEmbeddingDao().upsert(
+                SourceChunkEmbeddingEntity(
+                    chunkId = "pending-chunk",
+                    modelId = "intfloat/multilingual-e5-small",
+                    modelRevision = "test-revision",
+                    dimension = 384,
+                    vectorData = ByteArray(384 * 4),
+                    contentHash = "pending-chunk-hash",
+                    embeddedAt = 330L
+                )
+            )
+            val readyEmbeddingPage = database.sourceChunkEmbeddingDao().findPageForModel(
+                modelId = "intfloat/multilingual-e5-small",
+                modelRevision = "test-revision",
+                afterChunkId = "",
+                limit = 10
+            )
+            assertEquals(
+                "La recuperación semántica debe excluir fuentes que aún no están listas",
+                listOf("migration-chunk"),
+                readyEmbeddingPage.map { it.chunkId }
+            )
+            val protectedSource = source.copy(
+                id = "sensitive-source",
+                displayName = "private.txt",
+                sha256 = "sensitive-source-hash",
+                privatePath = "sources/sensitive-source.txt",
+                sensitive = true
+            )
+            database.sourceDao().insert(protectedSource)
+            assertEquals(3, database.sourceDao().observeSourceCount().first())
+            database.sourceChunkDao().insertAll(
+                listOf(
+                    SourceChunkEntity(
+                        id = "sensitive-chunk",
+                        sourceId = protectedSource.id,
+                        chunkIndex = 0,
+                        content = "Secreto confidencial",
+                        charStart = 0,
+                        charEnd = 20,
+                        createdAt = 340L
+                    )
+                )
+            )
+            database.sourceChunkEmbeddingDao().upsert(
+                SourceChunkEmbeddingEntity(
+                    chunkId = "sensitive-chunk",
+                    modelId = "intfloat/multilingual-e5-small",
+                    modelRevision = "sensitive-source-test",
+                    dimension = 384,
+                    vectorData = ByteArray(384 * 4),
+                    contentHash = "sensitive-hash",
+                    embeddedAt = 341L
+                )
+            )
+            assertTrue(
+                "La resolución directa de fragmentos también debe excluir fuentes sensibles",
+                database.retrievalDao().findSourceChunks(listOf("sensitive-chunk")).isEmpty()
+            )
+            assertTrue(
+                "Los vectores de fuentes sensibles no deben aparecer en páginas semánticas",
+                database.sourceChunkEmbeddingDao().findPageForModel(
+                    "intfloat/multilingual-e5-small", "sensitive-source-test", "", 10
+                ).isEmpty()
+            )
+            assertTrue(
+                "La consulta de indexación incremental no debe leer vectores sensibles",
+                database.sourceChunkEmbeddingDao().findForChunks(
+                    "intfloat/multilingual-e5-small", "sensitive-source-test", listOf("sensitive-chunk")
+                ).isEmpty()
+            )
+            database.query(
+                "SELECT rowid FROM source_chunks_fts WHERE source_chunks_fts MATCH ?",
+                arrayOf("\"confidencial\"*")
+            ).use { cursor ->
+                assertTrue("Los fragmentos sensibles no deben incluirse en FTS", !cursor.moveToFirst())
+            }
+            database.sourceDao().update(protectedSource.copy(sensitive = false))
+            assertEquals(
+                "Una fuente no sensible vuelve a estar disponible en la resolución de fragmentos",
+                listOf("sensitive-chunk"),
+                database.retrievalDao().findSourceChunks(listOf("sensitive-chunk")).map { it.chunk.id }
+            )
+            assertEquals(
+                "Una fuente no sensible y lista vuelve a estar disponible para recuperación semántica",
+                listOf("sensitive-chunk"),
+                database.sourceChunkEmbeddingDao().findPageForModel(
+                    "intfloat/multilingual-e5-small", "sensitive-source-test", "", 10
+                ).map { it.chunkId }
+            )
+            database.query(
+                "SELECT rowid FROM source_chunks_fts WHERE source_chunks_fts MATCH ?",
+                arrayOf("\"confidencial\"*")
+            ).use { cursor ->
+                assertTrue("Al retirar la clasificación sensible, la fuente vuelve a indexarse", cursor.moveToFirst())
+            }
+            database.memoryEvidenceDao().insert(
+                MemoryEvidenceEntity(
+                    id = "sensitive-source-evidence",
+                    memoryId = 7L,
+                    sourceId = protectedSource.id,
+                    evidenceType = "excerpt",
+                    locator = "chars:0-20",
+                    excerpt = "Secreto confidencial",
+                    note = null,
+                    epistemicStatus = EpistemicStatuses.OBSERVED,
+                    createdAt = 342L
+                )
+            )
+            database.sourceDao().update(protectedSource.copy(sensitive = false).copy(sensitive = true))
+            assertTrue(
+                "La consulta masiva no debe leer BLOBs de fuentes sensibles",
+                database.sourceChunkEmbeddingDao().findAllForModel(
+                    "intfloat/multilingual-e5-small", "sensitive-source-test"
+                ).isEmpty()
+            )
+            assertTrue(
+                "La lectura puntual no debe devolver vectores de fuentes sensibles",
+                database.sourceChunkEmbeddingDao().find(
+                    "sensitive-chunk", "intfloat/multilingual-e5-small", "sensitive-source-test"
+                ) == null
+            )
+            assertTrue(
+                "Al volver a marcar la fuente como sensible, sus vectores deben desaparecer",
+                database.sourceChunkEmbeddingDao().findPageForModel(
+                    "intfloat/multilingual-e5-small", "sensitive-source-test", "", 10
+                ).isEmpty()
+            )
+            database.query(
+                "SELECT rowid FROM source_chunks_fts WHERE source_chunks_fts MATCH ?",
+                arrayOf("\"confidencial\"*")
+            ).use { cursor ->
+                assertTrue("Al marcar una fuente sensible, FTS debe purgar sus términos", !cursor.moveToFirst())
+            }
+            assertEquals(
+                null,
+                database.sourceChunkEmbeddingDao().find(
+                    chunkId = "sensitive-chunk",
+                    modelId = "intfloat/multilingual-e5-small",
+                    modelRevision = "sensitive-source-test"
+                )
+            )
+            assertEquals(
+                null,
+                database.memoryEvidenceDao().observeForMemory(7L).first()
+                    .first { it.id == "sensitive-source-evidence" }.excerpt
+            )
+
             val chunks = database.sourceChunkDao().observeChunks(source.id).first()
             assertEquals(1, chunks.size)
             assertEquals("Texto de prueba", chunks.single().content)
@@ -326,6 +582,18 @@ class MemoryMigrationTest {
             )
             val memoryBeforeSensitive = database.memoryDao().findById(7L)!!
             database.memoryDao().update(memoryBeforeSensitive.copy(sensitive = true))
+            assertTrue(
+                "Las consultas masivas no deben devolver vectores de recuerdos sensibles",
+                database.memoryEmbeddingDao().findAllForModel(
+                    "intfloat/multilingual-e5-small", "sensitive-trigger-test"
+                ).isEmpty()
+            )
+            assertTrue(
+                "Las lecturas paginadas no deben devolver vectores de recuerdos sensibles",
+                database.memoryEmbeddingDao().findPageForModel(
+                    "intfloat/multilingual-e5-small", "sensitive-trigger-test", 0L, 10
+                ).isEmpty()
+            )
             assertEquals(
                 null,
                 database.memoryEmbeddingDao().find(

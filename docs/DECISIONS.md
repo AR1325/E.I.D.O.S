@@ -55,3 +55,13 @@ Cada memoria mantiene UUID estable, tipo, estado epistémico, procedencia y marc
 ## ADR-013: relaciones propuestas bajo control del usuario
 **Estado:** aceptada e implementada inicialmente.  
 Las relaciones creadas directamente por el usuario quedan confirmadas. Las relaciones sugeridas por EIDOS se guardan con estado `proposed` y requieren aceptación o rechazo explícitos. La evidencia solo se vincula si el recuerdo y, cuando existe, la fuente de origen están presentes.
+
+## ADR-014: sensitive content and derived-data lifecycle
+**Estado:** aceptada e implementada inicialmente en Room v10.
+
+Los recuerdos y fuentes pueden marcarse como sensibles. El contenido sensible se excluye de FTS, indexación semántica, recuperación híbrida y expansión de resultados. Al cambiar una fuente a sensible, se purgan sus vectores y los excerpts de evidencia derivados. El borrado de una fuente elimina evidencias, fragmentos, embeddings e índices y, tras la transacción, el original privado. La clasificación sensible no equivale a cifrado en reposo; el cifrado y la exportación segura permanecen como requisitos pendientes.
+
+## ADR-015: vida útil del proveedor ONNX
+**Estado:** aceptada e implementada inicialmente.
+
+La aplicación reutiliza una única instancia del proveedor ONNX durante la vida útil del proceso para evitar recalcular hashes y reconstruir la sesión en cada búsqueda. La verificación se ejecuta en IO. La sesión puede descargarse al recibir presión de memoria o al sustituir activos del modelo. La latencia, RAM retenida y estabilidad térmica deben medirse en el Galaxy A55 antes de fijar la política definitiva.
