@@ -67,7 +67,7 @@ La eliminación de fuentes purga los excerpts ligados, los fragmentos y sus deri
 
 ## Validación automatizada
 
-El HEAD `ff7406a6d316615c3acba9a7b48db2e6400cc05e` pasó el workflow [Android CI #49395774256](https://github.com/AR1325/E.I.D.O.S/actions/runs/49395774256): pruebas unitarias, Android Lint, Detekt, compilación del APK debug, exportación/verificación del esquema Room v10, pruebas instrumentadas de migración, instalación y lanzamiento en emulador. Todos los pasos del job terminaron correctamente; se publicaron artefactos de diagnóstico, esquema y APK.
+El commit `ff7406a6d316615c3acba9a7b48db2e6400cc05e` pasó el workflow [Android CI #49395774256](https://github.com/AR1325/E.I.D.O.S/actions/runs/49395774256): pruebas unitarias, Android Lint, Detekt, compilación del APK debug, exportación/verificación del esquema Room v10, pruebas instrumentadas de migración, instalación y lanzamiento en emulador. Todos los pasos del job terminaron correctamente; se publicaron artefactos de diagnóstico, esquema y APK.
 
 La aprobación de CI no sustituye la validación física. Pendiente en Galaxy A55:
 - Carga en frío y tiempo hasta el primer embedding.

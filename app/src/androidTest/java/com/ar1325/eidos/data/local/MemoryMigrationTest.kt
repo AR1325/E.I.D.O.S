@@ -3,6 +3,7 @@ package com.ar1325.eidos.data.local
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import androidx.paging.PagingSource
 import androidx.room.Room
 import androidx.sqlite.db.SimpleSQLiteQuery
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -12,6 +13,7 @@ import com.ar1325.eidos.data.RetrievalRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -79,6 +81,58 @@ class MemoryMigrationTest {
 
             assertNotNull(first)
             assertNotNull(second)
+
+            val relationshipDao = database.memoryRelationshipDao()
+            relationshipDao.insert(
+                MemoryRelationshipEntity(
+                    id = "relationship-forward",
+                    fromMemoryId = 7L,
+                    toMemoryId = 8L,
+                    relationshipType = RelationshipTypes.RELATED_TO,
+                    status = RelationshipStatuses.CONFIRMED,
+                    createdBy = "user",
+                    createdAt = 1_000L,
+                    note = null
+                )
+            )
+            relationshipDao.insert(
+                MemoryRelationshipEntity(
+                    id = "relationship-reverse",
+                    fromMemoryId = 8L,
+                    toMemoryId = 7L,
+                    relationshipType = RelationshipTypes.SUPPORTS,
+                    status = RelationshipStatuses.CONFIRMED,
+                    createdBy = "user",
+                    createdAt = 1_001L,
+                    note = null
+                )
+            )
+            assertEquals(2, relationshipDao.observeCountForMemory(7L).first())
+            assertEquals(1, relationshipDao.observeCountForMemory(8L).first())
+            assertTrue(
+                relationshipDao.relationshipExists(7L, 8L, RelationshipTypes.RELATED_TO)
+            )
+            assertFalse(
+                relationshipDao.relationshipExists(8L, 7L, RelationshipTypes.RELATED_TO)
+            )
+            assertFalse(
+                relationshipDao.relationshipExists(7L, 8L, RelationshipTypes.SUPPORTS)
+            )
+            val relationshipPage = relationshipDao.pagingForMemory(7L).load(
+                PagingSource.LoadParams.Refresh(
+                    key = null,
+                    loadSize = 1,
+                    placeholdersEnabled = false
+                )
+            )
+            assertTrue(relationshipPage is PagingSource.LoadResult.Page<*, *>)
+            if (relationshipPage is PagingSource.LoadResult.Page<*, *>) {
+                assertEquals(
+                    listOf("relationship-reverse"),
+                    relationshipPage.data.map { (it as MemoryRelationshipEntity).id }
+                )
+            }
+
             assertEquals("Migración", first?.title)
             assertEquals("Contenido que debe conservarse", first?.content)
 

@@ -36,7 +36,6 @@ import com.ar1325.eidos.data.local.MemoryRelationshipEntity
 import com.ar1325.eidos.data.local.RelationshipStatuses
 import com.ar1325.eidos.data.local.RelationshipTypes
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 
 @Composable
