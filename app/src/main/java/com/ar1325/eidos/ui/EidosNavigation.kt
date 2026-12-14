@@ -31,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.paging.LoadState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -56,7 +57,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-private const val MAX_GRAPH_CANVAS_NODES = 80
+internal const val MAX_GRAPH_CANVAS_NODES = 80
 
 internal enum class EidosDestination(val label: String, val marker: String) {
     HOME("Inicio", "⌂"),
@@ -87,6 +88,7 @@ internal fun EidosBottomNavigation(
 internal fun EidosGraphScreen(
     memories: List<MemoryEntity>,
     relationships: List<MemoryRelationshipEntity>,
+    hasMoreMemories: Boolean,
     onOpenMemory: (MemoryEntity) -> Unit,
     onManageConnections: (MemoryEntity) -> Unit
 ) {
@@ -238,8 +240,13 @@ internal fun EidosGraphScreen(
                     }
                 }
             }
-            if (graphMemories.size > MAX_GRAPH_CANVAS_NODES) {
-                Text("El mapa muestra los ${MAX_GRAPH_CANVAS_NODES} recuerdos más recientes; la lista conserva todos los nodos.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (hasMoreMemories) {
+                Text(
+                    "El mapa muestra los ${MAX_GRAPH_CANVAS_NODES} recuerdos no sensibles más recientes. " +
+                        "Los demás siguen disponibles en Inicio.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -385,7 +392,7 @@ internal fun EidosGraphScreen(
 
 @Composable
 internal fun EidosSourcesScreen(
-    sources: List<SourceEntity>,
+    sources: androidx.paging.compose.LazyPagingItems<SourceEntity>,
     importing: Boolean,
     importSensitive: Boolean,
     onImportSensitiveChange: (Boolean) -> Unit,
@@ -516,27 +523,40 @@ internal fun EidosSourcesScreen(
                 )
             }
         }
-        if (sources.isEmpty()) {
+        if (sources.itemCount == 0 && sources.loadState.refresh is LoadState.Loading) {
+            Text("Cargando fuentes…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else if (sources.itemCount == 0 && sources.loadState.refresh is LoadState.Error) {
+            TextButton(onClick = { sources.retry() }) { Text("No se pudieron cargar las fuentes · Reintentar") }
+        } else if (sources.itemCount == 0) {
             Text("Todavía no has importado fuentes.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(sources, key = { it.id }) { source ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth().clickable { onOpenSource(source) },
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                    ) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(source.displayName, style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                source.ingestionStatus.uppercase() + " · " + (source.mimeType ?: source.sourceType),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.secondary
-                            )
+                items(sources.itemCount) { index ->
+                    sources[index]?.let { source ->
+                        Card(
+                            modifier = Modifier.fillMaxWidth().clickable { onOpenSource(source) },
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        ) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(source.displayName, style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    source.ingestionStatus.uppercase() + " · " + (source.mimeType ?: source.sourceType),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                            }
                         }
                     }
+                }
+                when (sources.loadState.append) {
+                    is LoadState.Loading -> item { Text("Cargando más fuentes…", modifier = Modifier.padding(12.dp)) }
+                    is LoadState.Error -> item {
+                        TextButton(onClick = { sources.retry() }) { Text("Reintentar carga de fuentes") }
+                    }
+                    else -> Unit
                 }
             }
         }

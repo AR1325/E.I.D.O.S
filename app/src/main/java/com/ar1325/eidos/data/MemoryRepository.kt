@@ -7,6 +7,9 @@ import com.ar1325.eidos.data.local.MemoryRevisionDao
 import com.ar1325.eidos.data.local.MemoryRevisionEntity
 import com.ar1325.eidos.data.local.MemoryTypes
 import kotlinx.coroutines.flow.Flow
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.PagingData
 import androidx.sqlite.db.SimpleSQLiteQuery
 import java.text.Normalizer
 import java.util.Locale
@@ -36,6 +39,25 @@ class MemoryRepository(
         }
         val args = if (expression.isBlank()) emptyArray() else arrayOf(expression)
         return dao.observeMemories(SimpleSQLiteQuery(sql, args))
+    }
+
+    fun pagedMemories(query: String): Flow<PagingData<MemoryEntity>> {
+        val expression = ftsExpression(query).takeIf { it.isNotBlank() }
+        return Pager(
+            config = PagingConfig(
+                pageSize = 40,
+                initialLoadSize = 40,
+                prefetchDistance = 8,
+                enablePlaceholders = false,
+                maxSize = 120
+            ),
+            pagingSourceFactory = { dao.pagingMemories(expression) }
+        ).flow
+    }
+
+    fun observeRecentMemories(limit: Int): Flow<List<MemoryEntity>> {
+        require(limit > 0) { "El límite de recuerdos debe ser positivo." }
+        return dao.observeRecentMemories(limit)
     }
 
     fun observeRevisions(memoryId: Long): Flow<List<MemoryRevisionEntity>> =

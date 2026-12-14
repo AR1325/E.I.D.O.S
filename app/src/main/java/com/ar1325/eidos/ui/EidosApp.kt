@@ -35,6 +35,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.paging.LoadState
+import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -105,6 +107,7 @@ fun EidosApp(
     var historyVisible by remember { mutableStateOf(false) }
     var connectionsVisible by remember { mutableStateOf(false) }
     var graphVisible by remember { mutableStateOf(false) }
+    var selectedSource by remember { mutableStateOf<SourceEntity?>(null) }
     var destination by remember { mutableStateOf(EidosDestination.HOME) }
     var editingMemory by remember { mutableStateOf<MemoryEntity?>(null) }
     var connectionError by remember { mutableStateOf<String?>(null) }
@@ -136,22 +139,34 @@ fun EidosApp(
     }
     val memoryEvidence by (memoryEvidenceFlow ?: flowOf<List<MemoryEvidenceEntity>>(emptyList()))
         .collectAsState(initial = emptyList())
-    val graphRelationshipsFlow = remember { knowledgeRepository.observeAllRelationships() }
+    val graphMemoriesFlow = remember {
+        repository.observeRecentMemories(MAX_GRAPH_CANVAS_NODES + 1)
+    }
+    val graphMemoryRows by graphMemoriesFlow.collectAsState(initial = emptyList())
+    val graphMemories = graphMemoryRows.take(MAX_GRAPH_CANVAS_NODES)
+    val graphHasMoreMemories = graphMemoryRows.size > MAX_GRAPH_CANVAS_NODES
+    val graphMemoryIds = remember(graphMemories) { graphMemories.map { it.id } }
+    val graphRelationshipsFlow = remember(graphMemoryIds) {
+        knowledgeRepository.observeRelationshipsForMemories(graphMemoryIds)
+    }
     val graphRelationships by graphRelationshipsFlow.collectAsState(initial = emptyList())
 
-    val allMemoriesFlow = remember { repository.observeMemories("") }
-    val allMemories by allMemoriesFlow.collectAsState(initial = emptyList())
-    val filteredMemoriesFlow = remember(query) {
-        if (query.isBlank()) flowOf(emptyList()) else repository.observeMemories(query)
+    val memoriesFlow = remember(query) { repository.pagedMemories(query) }
+    val pagedMemories = memoriesFlow.collectAsLazyPagingItems()
+    val detailedMemoriesFlow = remember(selectedSource?.id, connectionsVisible) {
+        if (selectedSource != null || connectionsVisible) {
+            repository.observeMemories("")
+        } else {
+            flowOf(emptyList())
+        }
     }
-    val filteredMemories by filteredMemoriesFlow.collectAsState(initial = emptyList())
-    val memories = if (query.isBlank()) allMemories else filteredMemories
+    val allMemories by detailedMemoriesFlow.collectAsState(initial = emptyList())
+
     val proposalsFlow = remember { learningProposalRepository.observe(ProposalStatuses.PENDING) }
     val pendingProposals by proposalsFlow.collectAsState(initial = emptyList())
-    val sourcesFlow = remember { sourceRepository.observeSources() }
-    val sources by sourcesFlow.collectAsState(initial = emptyList())
+    val sourcesFlow = remember { sourceRepository.pagedSources() }
+    val pagedSources = sourcesFlow.collectAsLazyPagingItems()
     var sourceLibraryVisible by remember { mutableStateOf(false) }
-    var selectedSource by remember { mutableStateOf<SourceEntity?>(null) }
     var sourceEvidenceMessage by remember { mutableStateOf<String?>(null) }
     var sourceEvidenceError by remember { mutableStateOf<String?>(null) }
     val sourceChunksFlow = remember(selectedSource?.id) {
@@ -355,7 +370,7 @@ fun EidosApp(
                     color = MaterialTheme.colorScheme.surface
                 ) {
                     Text(
-                        "FUENTES · " + sources.size,
+                        "FUENTES · " + pagedSources.itemCount,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 11.dp),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -412,32 +427,60 @@ fun EidosApp(
                 }
                 Spacer(Modifier.weight(1f))
                 Text(
-                    memories.size.toString().padStart(2, '0'),
+                    pagedMemories.itemCount.toString().padStart(2, '0'),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             Spacer(Modifier.size(10.dp))
 
-            if (memories.isEmpty()) {
-                EmptyMemoryState(
-                    hasQuery = query.isNotBlank(),
-                    modifier = Modifier.weight(1f)
-                )
+            if (pagedMemories.itemCount == 0) {
+                when (pagedMemories.loadState.refresh) {
+                    is LoadState.Loading -> Text(
+                        "Cargando recuerdos…",
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    is LoadState.Error -> TextButton(
+                        onClick = { pagedMemories.retry() },
+                        modifier = Modifier.weight(1f).fillMaxWidth()
+                    ) { Text("No se pudieron cargar los recuerdos · Reintentar") }
+                    else -> EmptyMemoryState(
+                        hasQuery = query.isNotBlank(),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    items(memories, key = { it.id }) { memory ->
-                        MemoryCard(
-                            memory = memory,
-                            onClick = {
-                                editingMemory = memory
-                                connectionError = null
-                                editorVisible = true
+                    items(pagedMemories.itemCount) { index ->
+                        pagedMemories[index]?.let { memory ->
+                            MemoryCard(
+                                memory = memory,
+                                onClick = {
+                                    editingMemory = memory
+                                    connectionError = null
+                                    editorVisible = true
+                                }
+                            )
+                        }
+                    }
+                    when (pagedMemories.loadState.append) {
+                        is LoadState.Loading -> item {
+                            Text(
+                                "Cargando más recuerdos…",
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        is LoadState.Error -> item {
+                            TextButton(onClick = { pagedMemories.retry() }) {
+                                Text("No se pudieron cargar más recuerdos · Reintentar")
                             }
-                        )
+                        }
+                        else -> Unit
                     }
                     item { Spacer(Modifier.size(82.dp)) }
                 }
@@ -447,8 +490,9 @@ fun EidosApp(
                     when (destination) {
                     EidosDestination.HOME -> Unit
                     EidosDestination.EXPLORE -> EidosGraphScreen(
-                        memories = allMemories,
+                        memories = graphMemories,
                         relationships = graphRelationships,
+                        hasMoreMemories = graphHasMoreMemories,
                         onOpenMemory = { memory ->
                             editingMemory = memory
                             returnToGraphAfterConnections = false
@@ -463,7 +507,7 @@ fun EidosApp(
                         }
                     )
                     EidosDestination.SOURCES -> EidosSourcesScreen(
-                        sources = sources,
+                        sources = pagedSources,
                         importing = sourceImporting,
                         importSensitive = newSourceSensitive,
                         onImportSensitiveChange = { newSourceSensitive = it },
@@ -642,7 +686,7 @@ fun EidosApp(
 
     if (graphVisible) {
         EidosGraphDialog(
-            memories = allMemories,
+            memories = graphMemories,
             relationships = graphRelationships,
             onOpenMemory = { memory ->
                 graphVisible = false
@@ -713,7 +757,7 @@ fun EidosApp(
 
     if (sourceLibraryVisible) {
         SourceLibraryDialog(
-            sources = sources,
+            sources = pagedSources,
             importing = sourceImporting,
             importSensitive = newSourceSensitive,
             onImportSensitiveChange = { newSourceSensitive = it },

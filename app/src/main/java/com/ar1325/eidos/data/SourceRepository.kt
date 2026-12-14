@@ -6,6 +6,9 @@ import com.ar1325.eidos.data.local.SourceDao
 import com.ar1325.eidos.data.local.SourceEntity
 import com.ar1325.eidos.data.local.MemoryEvidenceDao
 import kotlinx.coroutines.flow.Flow
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.PagingData
 import java.util.UUID
 
 data class SourceImportResult(
@@ -22,6 +25,17 @@ class SourceRepository(
     private val transactionRunner: TransactionRunner
 ) {
     fun observeSources(): Flow<List<SourceEntity>> = sourceDao.observeSources()
+
+    fun pagedSources(): Flow<PagingData<SourceEntity>> = Pager(
+        config = PagingConfig(
+            pageSize = 24,
+            initialLoadSize = 24,
+            prefetchDistance = 6,
+            enablePlaceholders = false,
+            maxSize = 72
+        ),
+        pagingSourceFactory = { sourceDao.pagingSources() }
+    ).flow
     suspend fun findSource(id: String): SourceEntity? = sourceDao.findById(id)
 
     suspend fun setSensitive(sourceId: String, sensitive: Boolean) {

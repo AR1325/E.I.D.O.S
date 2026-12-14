@@ -14,6 +14,7 @@ import androidx.sqlite.db.SupportSQLiteQuery
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -77,6 +78,21 @@ class MemoryKnowledgeRepositoryTest {
             }
         }
         assertTrue(fixture.relationships.items.value.isEmpty())
+    }
+
+    @Test
+    fun graphRelationshipsAreRestrictedToTheRequestedVisibleMemories() = runBlocking {
+        val fixture = Fixture()
+        val first = fixture.addMemory("Primero")
+        val second = fixture.addMemory("Segundo")
+        val third = fixture.addMemory("Tercero")
+        fixture.repository.createRelationship(first, second, RelationshipTypes.RELATED_TO)
+        fixture.repository.createRelationship(first, third, RelationshipTypes.RELATED_TO)
+
+        val visible = fixture.repository.observeRelationshipsForMemories(listOf(first, second)).first()
+
+        assertEquals(1, visible.size)
+        assertEquals(setOf(first, second), setOf(visible.single().fromMemoryId, visible.single().toMemoryId))
     }
 
     @Test
@@ -190,11 +206,27 @@ class MemoryKnowledgeRepositoryTest {
         override suspend fun <T> withTransaction(block: suspend () -> T): T = block()
     }
 
+    private fun <T : Any> emptyPagingSource(): androidx.paging.PagingSource<Int, T> =
+    object : androidx.paging.PagingSource<Int, T>() {
+        override suspend fun load(
+            params: androidx.paging.PagingSource.LoadParams<Int>
+        ): androidx.paging.PagingSource.LoadResult<Int, T> =
+            androidx.paging.PagingSource.LoadResult.Page(
+                data = emptyList(),
+                prevKey = null,
+                nextKey = null
+            )
+
+        override fun getRefreshKey(state: androidx.paging.PagingState<Int, T>): Int? = null
+    }
+
     private class FakeMemoryDao : MemoryDao {
         private val items = MutableStateFlow<List<MemoryEntity>>(emptyList())
         private var nextId = 1L
 
         override fun observeMemories(query: SupportSQLiteQuery): Flow<List<MemoryEntity>> = items.asStateFlow()
+        override fun pagingMemories(searchExpression: String?): androidx.paging.PagingSource<Int, MemoryEntity> = emptyPagingSource()
+        override fun observeRecentMemories(limit: Int): Flow<List<MemoryEntity>> = items.asStateFlow()
         override suspend fun findById(id: Long): MemoryEntity? = items.value.firstOrNull { it.id == id }
         override suspend fun findByIds(ids: List<Long>): List<MemoryEntity> = items.value.filter { it.id in ids }
         override suspend fun countForEmbedding(): Int = items.value.count { it.deletedAt == null && !it.sensitive }
@@ -215,6 +247,7 @@ class MemoryKnowledgeRepositoryTest {
     private class FakeSourceDao : SourceDao {
         private val items = MutableStateFlow<List<SourceEntity>>(emptyList())
         override fun observeSources(): Flow<List<SourceEntity>> = items.asStateFlow()
+        override fun pagingSources(): androidx.paging.PagingSource<Int, SourceEntity> = emptyPagingSource()
         override suspend fun findById(id: String): SourceEntity? = items.value.firstOrNull { it.id == id }
         override suspend fun findBySha256(sha256: String): SourceEntity? =
             items.value.firstOrNull { it.sha256 == sha256 }
@@ -235,6 +268,11 @@ class MemoryKnowledgeRepositoryTest {
     private class FakeRelationshipDao : MemoryRelationshipDao {
         val items = MutableStateFlow<List<MemoryRelationshipEntity>>(emptyList())
         override fun observeAll(): Flow<List<MemoryRelationshipEntity>> = items.asStateFlow()
+
+        override fun observeForMemories(memoryIds: List<Long>): Flow<List<MemoryRelationshipEntity>> =
+            items.asStateFlow().map { values ->
+                values.filter { it.fromMemoryId in memoryIds && it.toMemoryId in memoryIds }
+            }
 
         override fun observeForMemory(memoryId: Long): Flow<List<MemoryRelationshipEntity>> =
             items.asStateFlow().map { values ->

@@ -15,6 +15,20 @@ interface MemoryDao {
     @RawQuery(observedEntities = [MemoryEntity::class])
     fun observeMemories(query: SupportSQLiteQuery): Flow<List<MemoryEntity>>
 
+    @Query(
+        "SELECT * FROM memories WHERE deletedAt IS NULL AND " +
+            "(:searchExpression IS NULL OR (sensitive = 0 AND id IN (" +
+            "SELECT rowid FROM memories_fts WHERE memories_fts MATCH :searchExpression))) " +
+            "ORDER BY updatedAt DESC, id DESC"
+    )
+    fun pagingMemories(searchExpression: String?): androidx.paging.PagingSource<Int, MemoryEntity>
+
+    @Query(
+        "SELECT * FROM memories WHERE deletedAt IS NULL AND sensitive = 0 " +
+            "ORDER BY updatedAt DESC, id DESC LIMIT :limit"
+    )
+    fun observeRecentMemories(limit: Int): Flow<List<MemoryEntity>>
+
     @Query("SELECT * FROM memories WHERE id = :id AND deletedAt IS NULL LIMIT 1")
     suspend fun findById(id: Long): MemoryEntity?
 
@@ -39,8 +53,11 @@ interface MemoryDao {
 
 @Dao
 interface SourceDao {
-    @Query("SELECT * FROM sources ORDER BY createdAt DESC")
+    @Query("SELECT * FROM sources ORDER BY createdAt DESC, id DESC")
     fun observeSources(): Flow<List<SourceEntity>>
+
+    @Query("SELECT * FROM sources ORDER BY createdAt DESC, id DESC")
+    fun pagingSources(): androidx.paging.PagingSource<Int, SourceEntity>
 
     @Query("SELECT * FROM sources WHERE id = :id LIMIT 1")
     suspend fun findById(id: String): SourceEntity?
@@ -134,6 +151,13 @@ interface MemoryRelationshipDao {
 
     @Query("SELECT * FROM memory_relationships ORDER BY createdAt DESC")
     fun observeAll(): Flow<List<MemoryRelationshipEntity>>
+
+    @Query(
+        "SELECT * FROM memory_relationships " +
+            "WHERE fromMemoryId IN (:memoryIds) AND toMemoryId IN (:memoryIds) " +
+            "ORDER BY createdAt DESC"
+    )
+    fun observeForMemories(memoryIds: List<Long>): Flow<List<MemoryRelationshipEntity>>
 
     @Query("SELECT * FROM memory_relationships WHERE id = :relationshipId LIMIT 1")
     suspend fun findById(relationshipId: String): MemoryRelationshipEntity?

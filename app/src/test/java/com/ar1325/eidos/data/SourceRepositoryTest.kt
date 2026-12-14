@@ -11,12 +11,22 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SourceRepositoryTest {
+    @Test
+    fun pagedSourcesCreatesRoomPagingSource() = runBlocking {
+        val fixture = Fixture("Source pagination")
+
+        fixture.repository.pagedSources().first()
+
+        assertTrue(fixture.sources.pagingSourceRequested)
+    }
+
     @Test
     fun importCopiesSourceMetadataAndExtractsChunks() = runBlocking {
         val fixture = Fixture("A cognitive memory source. ".repeat(100))
@@ -102,9 +112,28 @@ class SourceRepositoryTest {
         }
     }
 
+    private fun <T : Any> emptyPagingSource(): androidx.paging.PagingSource<Int, T> =
+    object : androidx.paging.PagingSource<Int, T>() {
+        override suspend fun load(
+            params: androidx.paging.PagingSource.LoadParams<Int>
+        ): androidx.paging.PagingSource.LoadResult<Int, T> =
+            androidx.paging.PagingSource.LoadResult.Page(
+                data = emptyList(),
+                prevKey = null,
+                nextKey = null
+            )
+
+        override fun getRefreshKey(state: androidx.paging.PagingState<Int, T>): Int? = null
+    }
+
     private class FakeSourceDao(private val chunks: FakeSourceChunkDao) : SourceDao {
         val items = MutableStateFlow<List<SourceEntity>>(emptyList())
+        var pagingSourceRequested = false
         override fun observeSources(): Flow<List<SourceEntity>> = items.asStateFlow()
+        override fun pagingSources(): androidx.paging.PagingSource<Int, SourceEntity> {
+            pagingSourceRequested = true
+            return emptyPagingSource()
+        }
         override suspend fun findById(id: String): SourceEntity? =
             items.value.firstOrNull { it.id == id }
         override suspend fun findBySha256(sha256: String): SourceEntity? =

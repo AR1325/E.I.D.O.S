@@ -20,6 +20,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.paging.LoadState
+import androidx.paging.compose.LazyPagingItems
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ar1325.eidos.data.local.SourceEntity
@@ -28,7 +30,7 @@ import java.util.Date
 
 @Composable
 fun SourceLibraryDialog(
-    sources: List<SourceEntity>,
+    sources: LazyPagingItems<SourceEntity>,
     importing: Boolean,
     importSensitive: Boolean,
     onImportSensitiveChange: (Boolean) -> Unit,
@@ -67,7 +69,11 @@ fun SourceLibraryDialog(
                         color = MaterialTheme.colorScheme.error
                     )
                 }
-                if (sources.isEmpty()) {
+                if (sources.itemCount == 0 && sources.loadState.refresh is LoadState.Loading) {
+                    Text("Cargando fuentes…", style = MaterialTheme.typography.bodyMedium)
+                } else if (sources.itemCount == 0 && sources.loadState.refresh is LoadState.Error) {
+                    TextButton(onClick = { sources.retry() }) { Text("No se pudieron cargar las fuentes · Reintentar") }
+                } else if (sources.itemCount == 0) {
                     Text(
                         "Todavía no hay documentos importados.",
                         style = MaterialTheme.typography.bodyMedium,
@@ -78,7 +84,8 @@ fun SourceLibraryDialog(
                         modifier = Modifier.heightIn(max = 330.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(sources, key = { it.id }) { source ->
+                        items(sources.itemCount) { index ->
+                            val source = sources[index] ?: return@items
                             Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -121,6 +128,11 @@ fun SourceLibraryDialog(
                             }
                         }
                     }
+                }
+                when (sources.loadState.append) {
+                    is LoadState.Loading -> Text("Cargando más fuentes…", style = MaterialTheme.typography.labelSmall)
+                    is LoadState.Error -> TextButton(onClick = { sources.retry() }) { Text("Reintentar carga de fuentes") }
+                    else -> Unit
                 }
                 Spacer(Modifier.size(2.dp))
             }

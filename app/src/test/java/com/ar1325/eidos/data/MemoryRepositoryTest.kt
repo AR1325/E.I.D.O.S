@@ -8,6 +8,7 @@ import androidx.sqlite.db.SupportSQLiteQuery
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -98,6 +99,27 @@ class MemoryRepositoryTest {
 
         assertTrue(dao.lastObservedSql.orEmpty().contains("memories_fts MATCH ?"))
         assertEquals(1, dao.lastObservedArgCount)
+    }
+
+    @Test
+    fun pagedMemoriesUsesTheSanitizedFullTextExpression() = runBlocking {
+        val dao = FakeMemoryDao()
+        val repository = repository(dao, FakeMemoryRevisionDao())
+
+        repository.pagedMemories("CONTEXTO personal").first()
+
+        assertTrue(dao.lastPagingExpression.orEmpty().contains("CONTEXTO"))
+        assertTrue(dao.lastPagingExpression.orEmpty().contains("personal"))
+    }
+
+    @Test
+    fun pagedMemoriesLeavesUnfilteredListUnrestrictedBySearchPrivacyFilter() = runBlocking {
+        val dao = FakeMemoryDao()
+        val repository = repository(dao, FakeMemoryRevisionDao())
+
+        repository.pagedMemories("").first()
+
+        assertEquals(null, dao.lastPagingExpression)
     }
 
     @Test
@@ -200,11 +222,27 @@ class MemoryRepositoryTest {
         override suspend fun <T> withTransaction(block: suspend () -> T): T = block()
     }
 
+    private fun <T : Any> emptyPagingSource(): androidx.paging.PagingSource<Int, T> =
+    object : androidx.paging.PagingSource<Int, T>() {
+        override suspend fun load(
+            params: androidx.paging.PagingSource.LoadParams<Int>
+        ): androidx.paging.PagingSource.LoadResult<Int, T> =
+            androidx.paging.PagingSource.LoadResult.Page(
+                data = emptyList(),
+                prevKey = null,
+                nextKey = null
+            )
+
+        override fun getRefreshKey(state: androidx.paging.PagingState<Int, T>): Int? = null
+    }
+
     private class FakeMemoryDao : MemoryDao {
         val memories = MutableStateFlow<List<MemoryEntity>>(emptyList())
         var lastObservedSql: String? = null
             private set
         var lastObservedArgCount: Int = 0
+            private set
+        var lastPagingExpression: String? = null
             private set
         private var nextId = 1L
 
@@ -213,6 +251,14 @@ class MemoryRepositoryTest {
             lastObservedArgCount = query.argCount
             return memories.asStateFlow()
         }
+
+        override fun pagingMemories(searchExpression: String?): androidx.paging.PagingSource<Int, MemoryEntity> {
+            lastPagingExpression = searchExpression
+            return emptyPagingSource()
+        }
+
+        override fun observeRecentMemories(limit: Int): Flow<List<MemoryEntity>> =
+            memories.asStateFlow()
 
         override suspend fun findById(id: Long): MemoryEntity? =
             memories.value.firstOrNull { it.id == id }

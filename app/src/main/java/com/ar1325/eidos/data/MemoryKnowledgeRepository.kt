@@ -10,6 +10,7 @@ import com.ar1325.eidos.data.local.RelationshipStatuses
 import com.ar1325.eidos.data.local.RelationshipTypes
 import com.ar1325.eidos.data.local.SourceDao
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import java.util.UUID
 
 class MemoryKnowledgeRepository(
@@ -24,6 +25,15 @@ class MemoryKnowledgeRepository(
 
     fun observeAllRelationships(): Flow<List<MemoryRelationshipEntity>> =
         relationshipDao.observeAll()
+
+    fun observeRelationshipsForMemories(memoryIds: List<Long>): Flow<List<MemoryRelationshipEntity>> {
+        val distinctIds = memoryIds.distinct()
+        return if (distinctIds.isEmpty()) {
+            flowOf(emptyList())
+        } else {
+            relationshipDao.observeForMemories(distinctIds)
+        }
+    }
 
     fun observeEvidence(memoryId: Long): Flow<List<MemoryEvidenceEntity>> =
         evidenceDao.observeForMemory(memoryId)
