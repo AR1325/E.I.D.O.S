@@ -108,7 +108,7 @@ class MemoryRepositoryTest {
 
         repository.pagedMemories("CONTEXTO personal").first()
 
-        assertTrue(dao.lastPagingExpression.orEmpty().contains("CONTEXTO"))
+        assertTrue(dao.lastPagingExpression.orEmpty().contains("contexto"))
         assertTrue(dao.lastPagingExpression.orEmpty().contains("personal"))
     }
 
